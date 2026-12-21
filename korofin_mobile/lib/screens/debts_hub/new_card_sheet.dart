@@ -3,6 +3,9 @@ import 'package:flutter/material.dart';
 import '../../data/formatters.dart';
 import '../../models/credit_card.dart';
 import '../../theme/app_spacing.dart';
+import '../../theme/app_text_styles.dart';
+import '../../theme/app_theme.dart';
+import 'hub_widgets.dart';
 
 typedef CardFormData = ({
   String name,
@@ -22,6 +25,8 @@ Future<CardFormData?> showNewCardSheet(BuildContext context,
     context: context,
     isScrollControlled: true,
     showDragHandle: true,
+    clipBehavior: Clip.antiAlias,
+    shape: hubSheetShape,
     builder: (context) => _NewCardSheet(initial: initial),
   );
 }
@@ -83,7 +88,8 @@ class _NewCardSheetState extends State<_NewCardSheet> {
 
   @override
   Widget build(BuildContext context) {
-    return SafeArea(
+    return HubSheetSurface(
+      child: SafeArea(
       child: Padding(
         padding: EdgeInsets.fromLTRB(AppSpacing.lg, 0, AppSpacing.lg,
             AppSpacing.lg + MediaQuery.of(context).viewInsets.bottom),
@@ -93,7 +99,8 @@ class _NewCardSheetState extends State<_NewCardSheet> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(_isEdit ? 'Editar tarjeta' : 'Nueva tarjeta',
-                  style: Theme.of(context).textTheme.titleLarge),
+                  style:
+                      AppTextStyles.titleLarge(context.koroColors.foreground)),
               const SizedBox(height: AppSpacing.lg),
               TextField(
                   controller: _name,
@@ -158,8 +165,7 @@ class _NewCardSheetState extends State<_NewCardSheet> {
               if (_error != null) ...[
                 const SizedBox(height: AppSpacing.md),
                 Text(_error!,
-                    style: TextStyle(
-                        color: Theme.of(context).colorScheme.error)),
+                    style: AppTextStyles.bodyMedium(context.koroColors.danger)),
               ],
               const SizedBox(height: AppSpacing.lg),
               ElevatedButton(
@@ -167,6 +173,7 @@ class _NewCardSheetState extends State<_NewCardSheet> {
             ],
           ),
         ),
+      ),
       ),
     );
   }

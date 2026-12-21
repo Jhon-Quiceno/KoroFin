@@ -11,7 +11,10 @@ import '../../models/statement.dart';
 import '../../state/movements/movements_controller.dart';
 import '../../state/statement/statement_controller.dart';
 import '../../theme/app_spacing.dart';
+import '../../theme/app_text_styles.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/cards/glass_card.dart';
+import '../auth/error_notice.dart';
 
 /// Pantalla 11 — Importar extractos: elegí un archivo (PDF/CSV/XLSX), revisá
 /// las filas detectadas (con los duplicados marcados) y confirmá cuáles
@@ -166,17 +169,14 @@ class _PickView extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Container(
+        GlassCard(
           padding: const EdgeInsets.all(AppSpacing.xxl),
-          decoration: BoxDecoration(
-            border: Border.all(color: koro.border),
-            borderRadius: BorderRadius.circular(AppRadii.lg),
-          ),
           child: Column(
             children: [
               Icon(Icons.upload_file_outlined, size: 48, color: koro.accent),
               const SizedBox(height: AppSpacing.md),
-              const Text('PDF, CSV o XLSX de tu banco',
+              Text('PDF, CSV o XLSX de tu banco',
+                  style: AppTextStyles.bodyLarge(koro.foreground),
                   textAlign: TextAlign.center),
               const SizedBox(height: AppSpacing.md),
               ElevatedButton(
@@ -193,13 +193,12 @@ class _PickView extends StatelessWidget {
                 labelText: 'Contraseña del PDF'),
           ),
           const SizedBox(height: AppSpacing.sm),
-          FilledButton.tonal(
+          OutlinedButton(
               onPressed: onRetry, child: const Text('Reintentar')),
         ],
         if (error != null) ...[
           const SizedBox(height: AppSpacing.md),
-          Text(error!,
-              style: TextStyle(color: Theme.of(context).colorScheme.error)),
+          ErrorNotice(error!),
         ],
       ],
     );
@@ -221,12 +220,13 @@ class _PreviewView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final koro = context.koroColors;
     final int selectedCount = preview.rows.where((r) => r.selected).length;
     return Column(
       children: [
         Text(
           '${preview.totalRows} movimientos · ${preview.duplicateRows} posibles duplicados',
-          style: Theme.of(context).textTheme.bodyMedium,
+          style: AppTextStyles.bodyMedium(koro.mutedForeground),
         ),
         const SizedBox(height: AppSpacing.sm),
         Expanded(
@@ -234,7 +234,14 @@ class _PreviewView extends StatelessWidget {
             itemCount: preview.rows.length,
             itemBuilder: (context, index) {
               final StatementRow r = preview.rows[index];
-              return CheckboxListTile(
+              return Padding(
+                padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                child: GlassCard(
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.sm, vertical: AppSpacing.xs),
+                  radius: AppRadii.md,
+                  accentColor: r.isDuplicate ? koro.warning : null,
+                  child: CheckboxListTile(
                 contentPadding: EdgeInsets.zero,
                 value: r.selected,
                 onChanged: (v) => onToggle(r, v ?? false),
@@ -242,6 +249,7 @@ class _PreviewView extends StatelessWidget {
                   r.description.isEmpty ? 'Sin descripción' : r.description,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
+                  style: AppTextStyles.bodyMediumMedium(koro.foreground),
                 ),
                 subtitle: Text(
                   '${AppFormatters.shortDate(r.date)} · '
@@ -249,6 +257,9 @@ class _PreviewView extends StatelessWidget {
                   '${AppFormatters.currency(r.amount)}'
                   '${r.isDuplicate ? ' · posible duplicado' : ''}'
                   '${r.suggestedCategoryName != null ? ' · ${r.suggestedCategoryName}' : ''}',
+                  style: AppTextStyles.caption(koro.mutedForeground),
+                ),
+                  ),
                 ),
               );
             },
@@ -256,8 +267,7 @@ class _PreviewView extends StatelessWidget {
         ),
         if (error != null) ...[
           const SizedBox(height: AppSpacing.sm),
-          Text(error!,
-              style: TextStyle(color: Theme.of(context).colorScheme.error)),
+          ErrorNotice(error!),
         ],
         const SizedBox(height: AppSpacing.sm),
         SizedBox(
@@ -279,21 +289,25 @@ class _DoneView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final koro = context.koroColors;
     return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Icon(Icons.check_circle_outline, size: 56),
-          const SizedBox(height: AppSpacing.md),
-          Text('$count movimiento${count == 1 ? '' : 's'} importado'
-              '${count == 1 ? '' : 's'}',
-              style: Theme.of(context).textTheme.titleMedium),
-          const SizedBox(height: AppSpacing.lg),
-          FilledButton.tonal(
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('Listo'),
-          ),
-        ],
+      child: GlassCard(
+        padding: const EdgeInsets.all(AppSpacing.xxxl),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.check_circle_outline, size: 56, color: koro.success),
+            const SizedBox(height: AppSpacing.md),
+            Text('$count movimiento${count == 1 ? '' : 's'} importado'
+                '${count == 1 ? '' : 's'}',
+                style: AppTextStyles.titleMedium(koro.foreground)),
+            const SizedBox(height: AppSpacing.lg),
+            OutlinedButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('Listo'),
+            ),
+          ],
+        ),
       ),
     );
   }

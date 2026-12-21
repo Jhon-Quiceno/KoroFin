@@ -6,8 +6,11 @@ import '../../data/formatters.dart';
 import '../../models/credit_card.dart';
 import '../../state/cards/cards_controller.dart';
 import '../../theme/app_spacing.dart';
+import '../../theme/app_text_styles.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/cards/glass_card.dart';
 import '../../widgets/list_items/credit_card_tile.dart';
+import 'hub_widgets.dart';
 import 'new_card_sheet.dart';
 
 /// Detalle de una tarjeta: historial de movimientos, plan de cuotas y acciones
@@ -111,44 +114,55 @@ class CreditCardDetailScreen extends ConsumerWidget {
     await showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
-      builder: (context) => Consumer(
-        builder: (context, ref, _) {
-          final installments = ref.watch(cardInstallmentsProvider(
-              (cardId: cardId, movementId: movementId)));
-          return Padding(
-            padding: const EdgeInsets.all(AppSpacing.lg),
-            child: installments.when(
-              loading: () => const Center(child: CircularProgressIndicator()),
-              error: (_, _) => const Text('No se pudo cargar el plan.'),
-              data: (list) => Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Plan de cuotas',
-                      style: Theme.of(context).textTheme.titleLarge),
-                  const SizedBox(height: AppSpacing.md),
-                  for (final i in list)
-                    ListTile(
-                      dense: true,
-                      contentPadding: EdgeInsets.zero,
-                      leading: CircleAvatar(
-                          radius: 14, child: Text('${i.number}')),
-                      title: Text(AppFormatters.currency(i.total)),
-                      subtitle: Text(
-                          'Capital ${AppFormatters.currency(i.capitalAmount)} · '
-                          'Interés ${AppFormatters.currency(i.interestAmount)}'),
-                      trailing: Text(
-                        i.status == InstallmentStatus.billed
-                            ? 'Facturada'
-                            : AppFormatters.shortDate(i.dueDate),
-                        style: Theme.of(context).textTheme.bodyMedium,
+      clipBehavior: Clip.antiAlias,
+      shape: hubSheetShape,
+      builder: (context) => HubSheetSurface(
+        child: Consumer(
+          builder: (context, ref, _) {
+            final installments = ref.watch(cardInstallmentsProvider(
+                (cardId: cardId, movementId: movementId)));
+            final koro = context.koroColors;
+            return Padding(
+              padding: const EdgeInsets.all(AppSpacing.lg),
+              child: installments.when(
+                loading: () =>
+                    const Center(child: CircularProgressIndicator()),
+                error: (_, _) => const Text('No se pudo cargar el plan.'),
+                data: (list) => Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Plan de cuotas',
+                        style: AppTextStyles.titleLarge(koro.foreground)),
+                    const SizedBox(height: AppSpacing.md),
+                    for (final i in list)
+                      ListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        leading: CircleAvatar(
+                          radius: 14,
+                          backgroundColor: koro.surfaceElevated,
+                          child: Text('${i.number}',
+                              style: AppTextStyles.labelSmall(koro.foreground)),
+                        ),
+                        title: Text(AppFormatters.currency(i.total),
+                            style: AppTextStyles.numericSmall(koro.foreground)),
+                        subtitle: Text(
+                            'Capital ${AppFormatters.currency(i.capitalAmount)} · '
+                            'Interés ${AppFormatters.currency(i.interestAmount)}'),
+                        trailing: Text(
+                          i.status == InstallmentStatus.billed
+                              ? 'Facturada'
+                              : AppFormatters.shortDate(i.dueDate),
+                          style: Theme.of(context).textTheme.bodyMedium,
+                        ),
                       ),
-                    ),
-                ],
+                  ],
+                ),
               ),
-            ),
-          );
-        },
+            );
+          },
+        ),
       ),
     );
   }
@@ -187,7 +201,7 @@ class CreditCardDetailScreen extends ConsumerWidget {
             Text(
               'Corte día ${data.card.cutoffDay} · Pago día ${data.card.paymentDueDay} · '
               'Tasa ${data.card.monthlyRate.toStringAsFixed(2)}%',
-              style: Theme.of(context).textTheme.bodyMedium,
+              style: AppTextStyles.bodyMedium(koro.mutedForeground),
             ),
             const SizedBox(height: AppSpacing.lg),
             Row(
@@ -211,38 +225,64 @@ class CreditCardDetailScreen extends ConsumerWidget {
             ),
             const SizedBox(height: AppSpacing.xl),
             Text('Movimientos',
-                style: Theme.of(context).textTheme.titleMedium),
-            const SizedBox(height: AppSpacing.sm),
+                style: AppTextStyles.titleLarge(koro.foreground)),
+            const SizedBox(height: AppSpacing.md),
             if (data.movements.isEmpty)
               const Text('Sin movimientos todavía.')
             else
               for (final m in data.movements)
-                Card(
-                  child: ListTile(
-                    leading: CircleAvatar(
-                      backgroundColor:
-                          (m.kind.reducesBalance ? koro.success : koro.accent)
-                              .withValues(alpha: 0.14),
-                      child: Icon(
-                        m.kind.reducesBalance
-                            ? Icons.south_west
-                            : Icons.north_east,
-                        size: 16,
-                        color:
-                            m.kind.reducesBalance ? koro.success : koro.accent,
-                      ),
-                    ),
-                    title: Text(m.description?.isNotEmpty == true
-                        ? m.description!
-                        : m.kind.label),
-                    subtitle: Text(
-                      '${m.kind.label} · ${AppFormatters.shortDate(m.date)}',
-                    ),
-                    trailing: Text(AppFormatters.currency(m.amount),
-                        style: Theme.of(context).textTheme.titleMedium),
+                Padding(
+                  padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                  child: GlassCard(
+                    padding: const EdgeInsets.all(AppSpacing.md),
                     onTap: m.hasInstallments
                         ? () => _showInstallments(context, ref, m.id)
                         : null,
+                    child: Row(
+                      children: [
+                        CircleAvatar(
+                          backgroundColor: (m.kind.reducesBalance
+                                  ? koro.success
+                                  : koro.danger)
+                              .withValues(alpha: 0.15),
+                          child: Icon(
+                            m.kind.reducesBalance
+                                ? Icons.south_west
+                                : Icons.north_east,
+                            size: 16,
+                            color: m.kind.reducesBalance
+                                ? koro.success
+                                : koro.danger,
+                          ),
+                        ),
+                        const SizedBox(width: AppSpacing.md),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                  m.description?.isNotEmpty == true
+                                      ? m.description!
+                                      : m.kind.label,
+                                  style:
+                                      AppTextStyles.titleMedium(koro.foreground)),
+                              const SizedBox(height: 2),
+                              Text(
+                                '${m.kind.label} · ${AppFormatters.shortDate(m.date)}',
+                                style: AppTextStyles.labelSmall(
+                                    koro.mutedForeground),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: AppSpacing.sm),
+                        Text(AppFormatters.currency(m.amount),
+                            style: AppTextStyles.numericSmall(
+                                m.kind.reducesBalance
+                                    ? koro.success
+                                    : koro.foreground)),
+                      ],
+                    ),
                   ),
                 ),
           ],

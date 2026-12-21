@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../state/auth/auth_controller.dart';
 import '../../state/notifications/notifications_controller.dart';
+import '../../theme/app_text_styles.dart';
 import '../../theme/app_theme.dart';
 
 /// Barra superior compartida: título/subtítulo a la izquierda y dos íconos
@@ -25,7 +26,7 @@ class AppHeader extends ConsumerWidget implements PreferredSizeWidget {
   final Widget? leading;
 
   @override
-  Size get preferredSize => const Size.fromHeight(72);
+  Size get preferredSize => const Size.fromHeight(76);
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -90,8 +91,8 @@ class AppHeader extends ConsumerWidget implements PreferredSizeWidget {
                       child: Text(
                         unread > 9 ? '9+' : '$unread',
                         textAlign: TextAlign.center,
-                        style: const TextStyle(
-                            color: Colors.white,
+                        style: TextStyle(
+                            color: koro.onAccent,
                             fontSize: 9,
                             fontWeight: FontWeight.w700),
                       ),
@@ -103,14 +104,15 @@ class AppHeader extends ConsumerWidget implements PreferredSizeWidget {
             InkWell(
               borderRadius: BorderRadius.circular(999),
               onTap: onProfileTap,
-              child: CircleAvatar(
-                radius: 16,
-                backgroundColor: koro.accent,
-                child: Text(initial.isEmpty ? '?' : initial,
-                    style: const TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w700,
-                        fontSize: 13)),
+              child: Padding(
+                padding: const EdgeInsets.all(5),
+                child: CircleAvatar(
+                  radius: 19,
+                  backgroundColor: koro.accent,
+                  child: Text(initial.isEmpty ? '?' : initial,
+                      style: AppTextStyles.labelMedium(koro.onAccent)
+                          .copyWith(fontWeight: FontWeight.w700)),
+                ),
               ),
             ),
           ],
@@ -136,9 +138,9 @@ class _HeaderIconButton extends StatelessWidget {
       onPressed: onTap,
       icon: Icon(icon, size: 22, color: koro.foreground),
       style: IconButton.styleFrom(
-        backgroundColor: koro.surfaceElevated,
-        shape: const CircleBorder(),
-        minimumSize: const Size(38, 38),
+        backgroundColor: koro.glassFill,
+        shape: CircleBorder(side: BorderSide(color: koro.glassBorderTop)),
+        minimumSize: const Size(48, 48),
       ),
     );
   }

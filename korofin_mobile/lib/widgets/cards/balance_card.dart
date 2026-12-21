@@ -2,22 +2,34 @@ import 'package:flutter/material.dart';
 
 import '../../data/formatters.dart';
 import '../../theme/app_spacing.dart';
+import '../../theme/app_text_styles.dart';
+import '../../theme/app_theme.dart';
+import '../common/app_badge.dart';
+import 'glass_card.dart';
 
-/// Hero card on the Dashboard: total balance in large bold type over a
-/// dark slate surface, with income/expense mini-summary below. Owns its own
-/// visibility toggle (the eye icon) so hiding amounts doesn't need external
-/// wiring.
+/// Tarjeta héroe del Dashboard: "BALANCE ACTUAL" en vidrio, saldo enorme con
+/// cifras tabulares y resumen de ingresos/gastos debajo. Maneja su propio
+/// interruptor de visibilidad (el ojo) para ocultar los montos.
 class BalanceCard extends StatefulWidget {
   const BalanceCard({
     super.key,
     required this.balance,
     required this.income,
     required this.expense,
+    this.variationPercent,
+    this.updatedLabel,
   });
 
   final double balance;
   final double income;
   final double expense;
+
+  /// Variación porcentual a mostrar en el badge (p. ej. 4.4 → "+4,4 %").
+  /// Si es `null` no se muestra el badge.
+  final double? variationPercent;
+
+  /// Texto de actualización (p. ej. "Actualizado hace 2 min"). Opcional.
+  final String? updatedLabel;
 
   @override
   State<BalanceCard> createState() => _BalanceCardState();
@@ -28,67 +40,88 @@ class _BalanceCardState extends State<BalanceCard> {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
+    final koro = context.koroColors;
+    final double? variation = widget.variationPercent;
+    return GlassCard(
+      strong: true,
+      radius: AppRadii.xl,
       padding: const EdgeInsets.all(AppSpacing.xl),
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF1E293B), Color(0xFF0F172A)],
-        ),
-        borderRadius: BorderRadius.circular(AppRadii.xl),
-      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              const Text('Balance total', style: TextStyle(color: Color(0xFF94A3B8), fontSize: 14, fontWeight: FontWeight.w500)),
+              Text('BALANCE ACTUAL',
+                  style: AppTextStyles.caption(koro.mutedForeground)
+                      .copyWith(letterSpacing: 1.2)),
               const Spacer(),
               InkWell(
                 onTap: () => setState(() => _hidden = !_hidden),
-                borderRadius: BorderRadius.circular(999),
+                borderRadius: BorderRadius.circular(AppRadii.pill),
                 child: Padding(
-                  padding: const EdgeInsets.all(4),
+                  padding: const EdgeInsets.all(AppSpacing.sm),
                   child: Icon(
                     _hidden
                         ? Icons.visibility_off_outlined
                         : Icons.visibility_outlined,
-                    size: 18,
-                    color: const Color(0xFF94A3B8),
+                    size: 20,
+                    color: koro.mutedForeground,
                   ),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: AppSpacing.sm),
+          const SizedBox(height: AppSpacing.xs),
           FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
             child: Text(
               _hidden ? '••••••' : AppFormatters.currency(widget.balance),
               maxLines: 1,
-              style: const TextStyle(color: Colors.white, fontSize: 34, fontWeight: FontWeight.w700, letterSpacing: -0.5),
+              style: AppTextStyles.numericLarge(koro.foreground),
             ),
           ),
+          if (variation != null || widget.updatedLabel != null) ...[
+            const SizedBox(height: AppSpacing.sm),
+            Row(
+              children: [
+                if (variation != null)
+                  AppBadge(
+                    label:
+                        '${variation >= 0 ? '+' : ''}${variation.toStringAsFixed(1).replaceAll('.', ',')} %',
+                    color: variation >= 0 ? koro.success : koro.danger,
+                    icon: variation >= 0
+                        ? Icons.trending_up_rounded
+                        : Icons.trending_down_rounded,
+                  ),
+                if (variation != null && widget.updatedLabel != null)
+                  const SizedBox(width: AppSpacing.sm),
+                if (widget.updatedLabel != null)
+                  Flexible(
+                    child: Text(widget.updatedLabel!,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTextStyles.caption(koro.mutedForeground)),
+                  ),
+              ],
+            ),
+          ],
           const SizedBox(height: AppSpacing.xl),
           Row(
             children: [
               Expanded(
                 child: _MiniStat(
                   icon: Icons.arrow_downward_rounded,
-                  color: const Color(0xFF4ADE80),
+                  color: koro.success,
                   label: 'Ingresos',
                   amount: widget.income,
                   hidden: _hidden,
                 ),
               ),
-              Container(width: 1, height: 32, color: Colors.white.withValues(alpha: 0.08)),
+              Container(width: 1, height: 32, color: koro.border),
               Expanded(
                 child: _MiniStat(
                   icon: Icons.arrow_upward_rounded,
-                  color: const Color(0xFFF87171),
+                  color: koro.danger,
                   label: 'Gastos',
                   amount: widget.expense,
                   hidden: _hidden,
@@ -119,6 +152,7 @@ class _MiniStat extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final koro = context.koroColors;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
       child: Column(
@@ -127,18 +161,19 @@ class _MiniStat extends StatelessWidget {
           Row(
             children: [
               Icon(icon, size: 14, color: color),
-              const SizedBox(width: 4),
-              Text(label, style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 12, fontWeight: FontWeight.w500)),
+              const SizedBox(width: AppSpacing.xs),
+              Text(label,
+                  style: AppTextStyles.labelSmall(koro.mutedForeground)),
             ],
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: AppSpacing.xs),
           FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
             child: Text(
               hidden ? '••••••' : AppFormatters.currency(amount),
               maxLines: 1,
-              style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w600),
+              style: AppTextStyles.numericSmall(koro.foreground),
             ),
           ),
         ],

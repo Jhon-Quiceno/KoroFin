@@ -7,6 +7,7 @@ import '../../data/category_visuals.dart';
 import '../../models/category.dart';
 import '../../state/categories/categories_controller.dart';
 import '../../theme/app_spacing.dart';
+import '../../theme/app_text_styles.dart';
 import '../../theme/app_theme.dart';
 
 /// Bottom sheet para elegir una categoría dentro de los formularios de
@@ -156,7 +157,7 @@ class _PickerCellState extends State<_PickerCell> {
           const SizedBox(height: 6),
           Text(
             widget.category.name,
-            style: const TextStyle(fontSize: 11),
+            style: AppTextStyles.caption(context.koroColors.foreground),
             textAlign: TextAlign.center,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,

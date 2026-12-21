@@ -2,6 +2,7 @@ import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 
 import '../../theme/app_spacing.dart';
+import '../../theme/app_text_styles.dart';
 import '../../theme/app_theme.dart';
 
 /// Un segmento del donut: etiqueta, monto y color.
@@ -65,10 +66,8 @@ class CategoryDonutChart extends StatelessWidget {
                         total == 0
                             ? '0%'
                             : '${(entry.value / total * 100).round()}%',
-                        style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: koro.foreground),
+                        style: AppTextStyles.numericSmall(koro.foreground)
+                            .copyWith(fontSize: 13),
                       ),
                     ],
                   ),

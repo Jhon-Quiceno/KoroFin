@@ -4,10 +4,12 @@ import '../../data/category_visuals.dart';
 import '../../data/formatters.dart';
 import '../../models/movement.dart';
 import '../../theme/app_spacing.dart';
+import '../../theme/app_text_styles.dart';
 import '../../theme/app_theme.dart';
 
-/// Fila de un movimiento (gasto o ingreso): ícono + color derivados de la
-/// categoría, título, fecha relativa y monto (verde con `+` para ingresos).
+/// Fila de un movimiento (gasto o ingreso): ícono en círculo con el color de la
+/// categoría, título, fecha relativa y monto (verde con `+` para ingresos, rojo
+/// con `-` para gastos).
 class MovementTile extends StatelessWidget {
   const MovementTile({super.key, required this.movement, this.onTap});
 
@@ -29,15 +31,15 @@ class MovementTile extends StatelessWidget {
         child: Row(
           children: [
             Container(
-              width: 40,
-              height: 40,
+              width: 44,
+              height: 44,
               decoration: BoxDecoration(
-                color: color.withValues(alpha: 0.14),
-                borderRadius: BorderRadius.circular(AppRadii.md),
+                color: color.withValues(alpha: 0.15),
+                shape: BoxShape.circle,
               ),
               child: Icon(
                 CategoryVisuals.iconForName(movement.categoryName),
-                size: 18,
+                size: 20,
                 color: color,
               ),
             ),
@@ -57,18 +59,18 @@ class MovementTile extends StatelessWidget {
                     '${movement.categoryName ?? 'Sin categoría'} · '
                     '${AppFormatters.relative(movement.date)}',
                     style: Theme.of(context).textTheme.bodyMedium,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ],
               ),
             ),
+            const SizedBox(width: AppSpacing.sm),
             Text(
               '${movement.isIncome ? '+' : '-'}'
               '${AppFormatters.currency(movement.amount)}',
-              style: TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w700,
-                color: movement.isIncome ? koro.success : koro.foreground,
-              ),
+              style: AppTextStyles.numericSmall(
+                  movement.isIncome ? koro.success : koro.danger),
             ),
           ],
         ),

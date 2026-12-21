@@ -6,7 +6,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../state/auth/auth_controller.dart';
 import '../../state/lock/lock_controller.dart';
 import '../../theme/app_spacing.dart';
+import '../../theme/app_text_styles.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/cards/glass_card.dart';
 
 /// Screen 18 — Bloqueo biométrico: lock screen con Face ID/huella. Sin PIN de
 /// respaldo: si la biometría falla o no responde, la única salida es cerrar
@@ -60,50 +62,67 @@ class _BiometricLockScreenState extends ConsumerState<BiometricLockScreen> {
   Widget build(BuildContext context) {
     final koro = context.koroColors;
     return Scaffold(
-      backgroundColor: const Color(0xFF0F172A),
+      backgroundColor: koro.background,
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(AppSpacing.xxl),
           child: Column(
             children: [
               const Spacer(),
-              Container(
-                width: 96,
-                height: 96,
-                decoration: BoxDecoration(
-                  color: koro.accent.withValues(alpha: 0.15),
-                  shape: BoxShape.circle,
+              GlassCard(
+                strong: true,
+                radius: AppRadii.xl,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.xxl,
+                  vertical: AppSpacing.xxxl,
                 ),
-                child: Icon(Icons.fingerprint, size: 44, color: koro.accent),
-              ),
-              const SizedBox(height: AppSpacing.xxl),
-              const Text(
-                'Toca para desbloquear KoroFin',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 20,
-                  fontWeight: FontWeight.w700,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 96,
+                      height: 96,
+                      decoration: BoxDecoration(
+                        color: koro.accent.withValues(alpha: 0.10),
+                        shape: BoxShape.circle,
+                        border: Border.all(color: koro.borderStrong),
+                      ),
+                      child: Icon(
+                        Icons.fingerprint,
+                        size: 44,
+                        color: koro.accent,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.xxl),
+                    Text(
+                      'Toca para desbloquear KoroFin',
+                      style: AppTextStyles.titleLarge(koro.foreground),
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    Text(
+                      'Usa Face ID o tu huella para continuar',
+                      style: AppTextStyles.bodyMedium(koro.mutedForeground),
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: AppSpacing.xxxl),
+                    SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton.icon(
+                        onPressed: _checking || _authenticating ? null : _retry,
+                        icon: const Icon(Icons.fingerprint),
+                        label: const Text('Desbloquear'),
+                      ),
+                    ),
+                  ],
                 ),
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              const Text(
-                'Usa Face ID o tu huella para continuar',
-                style: TextStyle(color: Color(0xFF94A3B8), fontSize: 14),
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: AppSpacing.xxxl),
-              ElevatedButton.icon(
-                onPressed: _checking || _authenticating ? null : _retry,
-                icon: const Icon(Icons.fingerprint),
-                label: const Text('Desbloquear'),
               ),
               const Spacer(),
               TextButton(
                 onPressed: _loggingOut ? null : _logout,
-                child: const Text(
+                child: Text(
                   'Cerrar sesión',
-                  style: TextStyle(color: Color(0xFF94A3B8)),
+                  style: AppTextStyles.labelMedium(koro.mutedForeground),
                 ),
               ),
             ],

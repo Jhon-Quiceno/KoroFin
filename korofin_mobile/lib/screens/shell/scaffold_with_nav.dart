@@ -95,6 +95,11 @@ class _ScaffoldWithNavState extends ConsumerState<ScaffoldWithNav> {
     return Scaffold(
       body: SafeArea(bottom: false, child: navigationShell),
       bottomNavigationBar: AppBottomNav(
+        // La variante de 5 destinos del diseño se activa sola cuando el router
+        // tenga 5 ramas; con 4 se mantienen los destinos actuales.
+        destinations: navigationShell.route.branches.length == 5
+            ? AppBottomNav.fiveDestinations
+            : AppBottomNav.fourDestinations,
         currentIndex: navigationShell.currentIndex,
         onTap: (index) => navigationShell.goBranch(
           index,
