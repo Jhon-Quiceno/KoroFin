@@ -13,7 +13,10 @@ import '../../models/movement.dart';
 import '../../state/ai/ai_controller.dart';
 import '../../state/movements/movements_controller.dart';
 import '../../theme/app_spacing.dart';
+import '../../theme/app_text_styles.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/cards/glass_card.dart';
+import '../auth/error_notice.dart';
 import '../categories/category_picker_sheet.dart';
 
 /// Pantalla 13 — Escaneo de recibos: captura con la cámara nativa, envía la
@@ -156,6 +159,7 @@ class _ReceiptScanScreenState extends ConsumerState<ReceiptScanScreen> {
   }
 
   Widget _buildResult(BuildContext context) {
+    final koro = context.koroColors;
     return Padding(
       padding: const EdgeInsets.all(AppSpacing.lg),
       child: Column(
@@ -167,10 +171,10 @@ class _ReceiptScanScreenState extends ConsumerState<ReceiptScanScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text('Datos detectados',
-                      style: Theme.of(context).textTheme.titleLarge),
+                      style: AppTextStyles.headlineMedium(koro.foreground)),
                   const SizedBox(height: AppSpacing.xs),
                   Text('Revisá y ajustá antes de guardar.',
-                      style: Theme.of(context).textTheme.bodyMedium),
+                      style: AppTextStyles.bodyMedium(koro.mutedForeground)),
                   const SizedBox(height: AppSpacing.lg),
                   SegmentedButton<MovementType>(
                     segments: const [
@@ -218,9 +222,7 @@ class _ReceiptScanScreenState extends ConsumerState<ReceiptScanScreen> {
                   ),
                   if (_error != null) ...[
                     const SizedBox(height: AppSpacing.md),
-                    Text(_error!,
-                        style:
-                            TextStyle(color: Theme.of(context).colorScheme.error)),
+                    ErrorNotice(_error!),
                   ],
                 ],
               ),
@@ -261,24 +263,29 @@ class _CaptureView extends StatelessWidget {
       child: Column(
         children: [
           Expanded(
-            child: Container(
+            child: SizedBox(
               width: double.infinity,
-              decoration: BoxDecoration(
-                color: const Color(0xFF0F172A),
-                borderRadius: BorderRadius.circular(AppRadii.xl),
-                border: Border.all(color: koro.border),
-              ),
-              child: const Center(
-                child: Icon(Icons.receipt_long_outlined,
-                    size: 64, color: Color(0xFF475569)),
+              child: GlassCard(
+                radius: AppRadii.xl,
+                child: Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.receipt_long_outlined,
+                          size: 64, color: koro.mutedForeground),
+                      const SizedBox(height: AppSpacing.md),
+                      Text('Fotografía o elige el comprobante',
+                          style: AppTextStyles.bodyMedium(koro.mutedForeground),
+                          textAlign: TextAlign.center),
+                    ],
+                  ),
+                ),
               ),
             ),
           ),
           if (error != null) ...[
             const SizedBox(height: AppSpacing.md),
-            Text(error!,
-                style:
-                    TextStyle(color: Theme.of(context).colorScheme.error)),
+            ErrorNotice(error!),
           ],
           const SizedBox(height: AppSpacing.lg),
           Row(
@@ -319,7 +326,7 @@ class _LoadingView extends StatelessWidget {
           CircularProgressIndicator(color: koro.accent),
           const SizedBox(height: AppSpacing.lg),
           Text('Extrayendo datos del recibo...',
-              style: Theme.of(context).textTheme.titleMedium),
+              style: AppTextStyles.titleMedium(koro.foreground)),
         ],
       ),
     );
@@ -332,23 +339,29 @@ class _NotReceiptView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final koro = context.koroColors;
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(AppSpacing.xl),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(Icons.image_not_supported_outlined, size: 48),
-            const SizedBox(height: AppSpacing.md),
-            Text('Eso no parece un recibo',
-                style: Theme.of(context).textTheme.titleMedium),
-            const SizedBox(height: AppSpacing.sm),
-            const Text('Probá con una foto más clara del comprobante.',
-                textAlign: TextAlign.center),
-            const SizedBox(height: AppSpacing.lg),
-            FilledButton.tonal(
-                onPressed: onRetry, child: const Text('Volver a intentar')),
-          ],
+        child: GlassCard(
+          padding: const EdgeInsets.all(AppSpacing.xxl),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.image_not_supported_outlined,
+                  size: 48, color: koro.warning),
+              const SizedBox(height: AppSpacing.md),
+              Text('Eso no parece un recibo',
+                  style: AppTextStyles.titleMedium(koro.foreground)),
+              const SizedBox(height: AppSpacing.sm),
+              Text('Probá con una foto más clara del comprobante.',
+                  style: AppTextStyles.bodyMedium(koro.mutedForeground),
+                  textAlign: TextAlign.center),
+              const SizedBox(height: AppSpacing.lg),
+              OutlinedButton(
+                  onPressed: onRetry, child: const Text('Volver a intentar')),
+            ],
+          ),
         ),
       ),
     );

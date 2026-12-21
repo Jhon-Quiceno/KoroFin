@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 
 import '../../theme/app_spacing.dart';
+import 'glass_card.dart';
 
-/// Standard bordered card wrapper used across dashboard/report sections,
-/// with an optional header row (title + trailing action).
+/// Contenedor estándar de secciones del dashboard y reportes: tarjeta de vidrio
+/// con cabecera opcional (título + acción al final).
 class SectionCard extends StatelessWidget {
   const SectionCard({
     super.key,
@@ -20,24 +21,24 @@ class SectionCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      child: Padding(
-        padding: padding,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (title != null) ...[
-              Row(
-                children: [
-                  Expanded(child: Text(title!, style: Theme.of(context).textTheme.titleMedium)),
-                  ?trailing,
-                ],
-              ),
-              const SizedBox(height: AppSpacing.md),
-            ],
-            child,
+    return GlassCard(
+      padding: padding,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (title != null) ...[
+            Row(
+              children: [
+                Expanded(
+                    child: Text(title!,
+                        style: Theme.of(context).textTheme.titleMedium)),
+                ?trailing,
+              ],
+            ),
+            const SizedBox(height: AppSpacing.md),
           ],
-        ),
+          child,
+        ],
       ),
     );
   }

@@ -3,8 +3,8 @@ import 'package:flutter/material.dart';
 import '../../theme/app_spacing.dart';
 import '../../theme/app_theme.dart';
 
-/// Generic empty state: icon, title, description and an optional set of
-/// suggestion chips (used by the Asistente IA chat).
+/// Estado vacío genérico: ícono, título, descripción y un contenido opcional
+/// (p. ej. chips de sugerencias del Asistente IA).
 class EmptyState extends StatelessWidget {
   const EmptyState({
     super.key,
@@ -31,18 +31,27 @@ class EmptyState extends StatelessWidget {
             Container(
               width: 64,
               height: 64,
-              decoration: BoxDecoration(color: koro.surfaceElevated, shape: BoxShape.circle),
-              child: Icon(icon, size: 30, color: koro.mutedForeground),
+              decoration: BoxDecoration(
+                color: koro.glassFill,
+                shape: BoxShape.circle,
+                border: Border.all(color: koro.glassBorderTop),
+              ),
+              child: Icon(icon, size: 28, color: koro.mutedForeground),
             ),
             const SizedBox(height: AppSpacing.lg),
-            Text(title, style: Theme.of(context).textTheme.titleLarge, textAlign: TextAlign.center),
+            Text(title,
+                style: Theme.of(context).textTheme.titleLarge,
+                textAlign: TextAlign.center),
             const SizedBox(height: AppSpacing.sm),
             Text(
               description,
               style: Theme.of(context).textTheme.bodyMedium,
               textAlign: TextAlign.center,
             ),
-            if (child != null) ...[const SizedBox(height: AppSpacing.xl), child!],
+            if (child != null) ...[
+              const SizedBox(height: AppSpacing.xl),
+              child!,
+            ],
           ],
         ),
       ),

@@ -8,6 +8,7 @@ import '../../theme/app_spacing.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/brand/auth_brand_layout.dart';
 import '../../widgets/brand/auth_form_fields.dart';
+import 'error_notice.dart';
 
 /// Pantalla 1 — Login: correo + contraseña contra `POST /api/users/login`.
 /// La navegación al home la resuelve el `redirect` del router cuando la sesión
@@ -100,7 +101,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             ),
             if (_error != null) ...[
               const SizedBox(height: AppSpacing.md),
-              Text(_error!, style: TextStyle(color: theme.colorScheme.error)),
+              ErrorNotice(_error!),
             ],
             const SizedBox(height: AppSpacing.xl),
             AuthPrimaryButton(

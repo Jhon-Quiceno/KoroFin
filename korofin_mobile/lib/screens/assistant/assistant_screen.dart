@@ -7,7 +7,9 @@ import '../../data/formatters.dart';
 import '../../models/ai.dart';
 import '../../state/ai/ai_controller.dart';
 import '../../theme/app_spacing.dart';
+import '../../theme/app_text_styles.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/cards/glass_card.dart';
 import '../../widgets/nav/app_header.dart';
 
 const List<String> _suggestions = [
@@ -78,13 +80,18 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen> {
           onProfileTap: () => context.push('/settings'),
         ),
         if (!providerOk)
-          Container(
-            width: double.infinity,
-            color: koro.warning.withValues(alpha: 0.14),
-            padding: const EdgeInsets.all(AppSpacing.md),
-            child: Text(
-              'El asistente no está disponible: no hay ningún proveedor de IA configurado en el servidor.',
-              style: Theme.of(context).textTheme.bodyMedium,
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+            child: GlassCard(
+              accentColor: koro.warning,
+              padding: const EdgeInsets.all(AppSpacing.md),
+              child: SizedBox(
+                width: double.infinity,
+                child: Text(
+                  'El asistente no está disponible: no hay ningún proveedor de IA configurado en el servidor.',
+                  style: AppTextStyles.bodyMedium(koro.foreground),
+                ),
+              ),
             ),
           ),
         Expanded(
@@ -122,16 +129,21 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen> {
                     controller: _input,
                     enabled: providerOk && !sending,
                     decoration: const InputDecoration(
-                        hintText: 'Preguntale algo a KoroFin...'),
+                        hintText: 'Pregunta sobre tus finanzas'),
                     onSubmitted: _send,
                   ),
                 ),
                 const SizedBox(width: AppSpacing.sm),
                 IconButton.filled(
                   onPressed: (providerOk && !sending) ? () => _send() : null,
-                  style: IconButton.styleFrom(backgroundColor: koro.accent),
-                  icon: const Icon(Icons.send_rounded,
-                      color: Colors.white, size: 18),
+                  style: IconButton.styleFrom(
+                    backgroundColor: koro.accent,
+                    foregroundColor: koro.onAccent,
+                    disabledBackgroundColor: koro.surfaceHighest,
+                    minimumSize: const Size(48, 48),
+                    shape: const CircleBorder(),
+                  ),
+                  icon: const Icon(Icons.arrow_upward_rounded, size: 20),
                 ),
               ],
             ),
@@ -159,18 +171,19 @@ class _EmptyAssistant extends StatelessWidget {
               width: 64,
               height: 64,
               decoration: BoxDecoration(
-                  color: koro.accent.withValues(alpha: 0.14),
+                  color: koro.glassFillStrong,
+                  border: Border.all(color: koro.borderStrong),
                   shape: BoxShape.circle),
-              child: Icon(Icons.smart_toy_outlined,
-                  size: 30, color: koro.accent),
+              child: Icon(Icons.auto_awesome_outlined,
+                  size: 30, color: koro.foreground),
             ),
             const SizedBox(height: AppSpacing.lg),
             Text('Preguntale a tu asistente financiero',
-                style: Theme.of(context).textTheme.titleLarge,
+                style: AppTextStyles.titleLarge(koro.foreground),
                 textAlign: TextAlign.center),
             const SizedBox(height: AppSpacing.sm),
             Text('Analizo tus movimientos y te ayudo a decidir mejor.',
-                style: Theme.of(context).textTheme.bodyMedium,
+                style: AppTextStyles.bodyMedium(koro.mutedForeground),
                 textAlign: TextAlign.center),
             const SizedBox(height: AppSpacing.xl),
             Wrap(
@@ -194,17 +207,14 @@ class _TypingBubble extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final koro = context.koroColors;
     return Align(
       alignment: Alignment.centerLeft,
-      child: Container(
-        margin: const EdgeInsets.only(bottom: AppSpacing.md),
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: AppSpacing.md),
+        child: GlassCard(
+        radius: AppRadii.md,
         padding: const EdgeInsets.symmetric(
             horizontal: AppSpacing.md, vertical: AppSpacing.sm),
-        decoration: BoxDecoration(
-          color: koro.surfaceElevated,
-          borderRadius: BorderRadius.circular(AppRadii.lg),
-        ),
         child: const SizedBox(
           width: 28,
           height: 16,
@@ -214,6 +224,7 @@ class _TypingBubble extends StatelessWidget {
                 height: 16,
                 child: CircularProgressIndicator(strokeWidth: 2)),
           ),
+        ),
         ),
       ),
     );
@@ -228,41 +239,68 @@ class _ChatBubble extends StatelessWidget {
   Widget build(BuildContext context) {
     final koro = context.koroColors;
     final bool isUser = message.isUser;
+    final Color textColor = isUser ? koro.onAccent : koro.foreground;
+    final Color timeColor =
+        isUser ? koro.onAccent.withValues(alpha: 0.7) : koro.mutedForeground;
+    final BorderRadius radius = BorderRadius.only(
+      topLeft: const Radius.circular(AppRadii.lg),
+      topRight: const Radius.circular(AppRadii.lg),
+      bottomLeft: Radius.circular(isUser ? AppRadii.lg : AppRadii.sm),
+      bottomRight: Radius.circular(isUser ? AppRadii.sm : AppRadii.lg),
+    );
+    final Widget content = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(message.content, style: AppTextStyles.bodyMedium(textColor)),
+        if (message.createdAt != null) ...[
+          const SizedBox(height: 4),
+          Text(AppFormatters.time(message.createdAt!),
+              style: AppTextStyles.caption(timeColor)),
+        ],
+      ],
+    );
     return Align(
       alignment: isUser ? Alignment.centerRight : Alignment.centerLeft,
       child: Container(
         constraints: const BoxConstraints(maxWidth: 300),
         margin: const EdgeInsets.only(bottom: AppSpacing.md),
+        child: isUser
+            ? DecoratedBox(
+                decoration:
+                    BoxDecoration(color: koro.accent, borderRadius: radius),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.lg, vertical: AppSpacing.md),
+                  child: content,
+                ),
+              )
+            : _GlassBubble(radius: radius, child: content),
+      ),
+    );
+  }
+}
+
+/// Burbuja de la IA: vidrio con esquinas asimétricas (GlassCard solo admite
+/// radio uniforme).
+class _GlassBubble extends StatelessWidget {
+  const _GlassBubble({required this.radius, required this.child});
+  final BorderRadius radius;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final koro = context.koroColors;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: koro.glassFill,
+        borderRadius: radius,
+        border: Border.all(color: koro.glassBorderTop),
+      ),
+      child: Padding(
         padding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.md, vertical: AppSpacing.sm),
-        decoration: BoxDecoration(
-          color: isUser ? koro.accent : koro.surfaceElevated,
-          borderRadius: BorderRadius.only(
-            topLeft: const Radius.circular(AppRadii.lg),
-            topRight: const Radius.circular(AppRadii.lg),
-            bottomLeft: Radius.circular(isUser ? AppRadii.lg : 2),
-            bottomRight: Radius.circular(isUser ? 2 : AppRadii.lg),
-          ),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(message.content,
-                style: TextStyle(
-                    color: isUser ? Colors.white : koro.foreground,
-                    fontSize: 14)),
-            if (message.createdAt != null) ...[
-              const SizedBox(height: 4),
-              Text(
-                AppFormatters.time(message.createdAt!),
-                style: TextStyle(
-                    color: isUser ? Colors.white70 : koro.mutedForeground,
-                    fontSize: 10),
-              ),
-            ],
-          ],
-        ),
+            horizontal: AppSpacing.lg, vertical: AppSpacing.md),
+        child: child,
       ),
     );
   }

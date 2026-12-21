@@ -8,14 +8,18 @@ import '../../data/category_visuals.dart';
 import '../../data/formatters.dart';
 import '../../models/ai.dart';
 import '../../models/analysis.dart';
+import '../../models/debt.dart';
+import '../../models/recurring_payment.dart';
 import '../../state/ai/ai_controller.dart';
 import '../../state/auth/auth_controller.dart';
 import '../../state/dashboard/dashboard_controller.dart';
-import '../../theme/app_colors.dart';
+import '../../state/debts/debts_controller.dart';
+import '../../state/recurring/recurring_controller.dart';
 import '../../theme/app_spacing.dart';
+import '../../theme/app_text_styles.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/cards/balance_card.dart';
-import '../../widgets/cards/linked_alert_card.dart';
+import '../../widgets/cards/glass_card.dart';
 import '../../widgets/cards/section_card.dart';
 import '../../widgets/charts/category_donut_chart.dart';
 import '../../widgets/charts/income_expense_bar_chart.dart';
@@ -36,6 +40,12 @@ class DashboardScreen extends ConsumerWidget {
     );
 
     final AsyncValue<AiInsight?> insight = ref.watch(latestInsightProvider);
+    // Deudas y servicios alimentan las tarjetas de alerta; si todavía no cargan
+    // (o fallan) simplemente no se muestran.
+    final List<Debt> debts = ref.watch(debtsProvider).valueOrNull ?? const <Debt>[];
+    final List<RecurringPayment> services =
+        ref.watch(recurringPaymentsProvider).valueOrNull ??
+            const <RecurringPayment>[];
 
     return Scaffold(
       body: Column(
@@ -65,6 +75,8 @@ class DashboardScreen extends ConsumerWidget {
                 child: _DashboardBody(
                   data: data,
                   insight: insight.valueOrNull,
+                  debts: debts,
+                  services: services,
                 ),
               ),
             ),
@@ -80,10 +92,37 @@ class DashboardScreen extends ConsumerWidget {
 }
 
 class _DashboardBody extends StatelessWidget {
-  const _DashboardBody({required this.data, this.insight});
+  const _DashboardBody({
+    required this.data,
+    this.insight,
+    this.debts = const <Debt>[],
+    this.services = const <RecurringPayment>[],
+  });
 
   final DashboardData data;
   final AiInsight? insight;
+  final List<Debt> debts;
+  final List<RecurringPayment> services;
+
+  /// Deuda a destacar: la no saldada que vence primero (o, sin fechas, la de
+  /// mayor saldo pendiente).
+  Debt? get _featuredDebt {
+    final List<Debt> open = debts.where((d) => !d.isSettled).toList();
+    if (open.isEmpty) return null;
+    open.sort((a, b) {
+      final DateTime? da = a.dueDate;
+      final DateTime? db = b.dueDate;
+      if (da != null && db != null) return da.compareTo(db);
+      if (da != null) return -1;
+      if (db != null) return 1;
+      return b.remainingAmount.compareTo(a.remainingAmount);
+    });
+    return open.first;
+  }
+
+  List<RecurringPayment> get _dueServices =>
+      services.where((r) => r.isDueSoon).toList()
+        ..sort((a, b) => a.nextPaymentDate.compareTo(b.nextPaymentDate));
 
   String _monthShort(int month) =>
       toBeginningOfSentenceCase(
@@ -112,7 +151,7 @@ class _DashboardBody extends StatelessWidget {
     return SingleChildScrollView(
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(
-          AppSpacing.lg, 0, AppSpacing.lg, AppSpacing.xxxl),
+          AppSpacing.lg, AppSpacing.sm, AppSpacing.lg, 96),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -121,22 +160,51 @@ class _DashboardBody extends StatelessWidget {
             income: s.totalIncome,
             expense: s.totalExpense,
           ),
-          const SizedBox(height: AppSpacing.lg),
           if (insight != null) ...[
-            LinkedAlertCard(
-              icon: Icons.psychology_outlined,
-              iconColor: koro.accent,
-              title: 'Insight de la IA',
-              description: insight!.content,
-              actionLabel: 'Abrir el asistente',
+            const SizedBox(height: AppSpacing.xxxl),
+            _AiInsightCard(
+              message: insight!.content,
               onTap: () => context.go('/assistant'),
             ),
-            const SizedBox(height: AppSpacing.md),
           ],
-          if (data.prediction != null)
-            LinkedAlertCard(
-              icon: Icons.auto_awesome,
-              iconColor: koro.accent,
+          const SizedBox(height: AppSpacing.section),
+          _CashFlowCard(income: s.totalIncome, expense: s.totalExpense),
+          if (_featuredDebt != null) ...[
+            const SizedBox(height: AppSpacing.xxxl),
+            _AlertCard(
+              icon: Icons.credit_card_outlined,
+              color: koro.danger,
+              label: 'DEUDA PENDIENTE',
+              title: _featuredDebt!.name,
+              description: _featuredDebt!.dueDate == null
+                  ? 'Saldo por pagar.'
+                  : 'Vence el ${DateFormat('d MMM', 'es_CO').format(_featuredDebt!.dueDate!)}.',
+              actionLabel: 'Ver deudas',
+              trailing: AppFormatters.currency(_featuredDebt!.remainingAmount),
+              onTap: () => context.go('/debts'),
+            ),
+          ],
+          if (_dueServices.isNotEmpty) ...[
+            const SizedBox(height: AppSpacing.lg),
+            _AlertCard(
+              icon: Icons.receipt_long_outlined,
+              color: koro.warning,
+              label: 'SERVICIOS POR VENCER',
+              title: _dueServices.first.name,
+              description: _dueServices.length == 1
+                  ? 'Próximo pago de tus servicios recurrentes.'
+                  : '${_dueServices.length} servicios vencen pronto.',
+              actionLabel: 'Pagar',
+              trailing: AppFormatters.currency(_dueServices.first.amount),
+              onTap: () => context.go('/debts'),
+            ),
+          ],
+          if (data.prediction != null) ...[
+            const SizedBox(height: AppSpacing.xxxl),
+            _AlertCard(
+              icon: Icons.auto_awesome_outlined,
+              color: koro.success,
+              label: 'PROYECCIÓN DE FIN DE MES',
               title: 'Proyección de fin de mes',
               description:
                   'A este ritmo cerrarías el mes gastando ${AppFormatters.currency(data.prediction!.projectedExpense)} '
@@ -144,43 +212,337 @@ class _DashboardBody extends StatelessWidget {
               actionLabel: 'Hablar con el asistente',
               onTap: () => context.go('/assistant'),
             ),
+          ],
           for (final r in data.recommendations) ...[
-            const SizedBox(height: AppSpacing.md),
-            LinkedAlertCard(
+            const SizedBox(height: AppSpacing.lg),
+            _AlertCard(
               icon: Icons.lightbulb_outline,
-              iconColor: AppColors.info,
+              color: koro.info,
+              label: 'RECOMENDACIÓN',
               title: r.title,
               description: r.message,
               actionLabel: 'Ver movimientos',
               onTap: () => context.go('/movements'),
             ),
           ],
+          const SizedBox(height: AppSpacing.section),
+          const _SectionLabel('ACCESOS RÁPIDOS'),
           const SizedBox(height: AppSpacing.lg),
+          Row(
+            children: [
+              Expanded(
+                child: _QuickAccess(
+                  icon: Icons.swap_vert_rounded,
+                  label: 'Movimientos',
+                  onTap: () => context.go('/movements'),
+                ),
+              ),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: _QuickAccess(
+                  icon: Icons.psychology_outlined,
+                  label: 'Asistente',
+                  onTap: () => context.go('/assistant'),
+                ),
+              ),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: _QuickAccess(
+                  icon: Icons.bar_chart_rounded,
+                  label: 'Reportes',
+                  onTap: () => context.push('/reports'),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.section),
           SectionCard(
             title: 'Ingresos vs. gastos',
             child: barData.isEmpty
                 ? const _Empty('Sin datos del período')
                 : IncomeExpenseBarChart(data: barData),
           ),
-          const SizedBox(height: AppSpacing.lg),
+          const SizedBox(height: AppSpacing.xxxl),
           SectionCard(
             title: 'Gastos por categoría',
             child: donut.isEmpty
                 ? const _Empty('Todavía no registraste gastos este mes')
                 : CategoryDonutChart(entries: donut),
           ),
-          const SizedBox(height: AppSpacing.lg),
-          SectionCard(
-            title: 'Tasa de ahorro',
-            trailing: TextButton(
-              onPressed: () => context.push('/reports'),
-              child: const Text('Ver reporte'),
-            ),
-            child: Text(
-              '${s.savingsRate.toStringAsFixed(1)}%',
-              style: Theme.of(context).textTheme.displayLarge,
+          const SizedBox(height: AppSpacing.xxxl),
+          GlassCard(
+            onTap: () => context.push('/reports'),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const _SectionLabel('TASA DE AHORRO'),
+                      const SizedBox(height: AppSpacing.sm),
+                      Text(
+                        '${s.savingsRate.toStringAsFixed(1)}%',
+                        style: AppTextStyles.numericLarge(koro.foreground),
+                      ),
+                    ],
+                  ),
+                ),
+                TextButton(
+                  onPressed: () => context.push('/reports'),
+                  child: const Text('Ver reporte'),
+                ),
+              ],
             ),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Etiqueta de sección en mayúsculas pequeñas.
+class _SectionLabel extends StatelessWidget {
+  const _SectionLabel(this.text);
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Text(
+        text,
+        style: AppTextStyles.caption(context.koroColors.mutedForeground)
+            .copyWith(letterSpacing: 1.2),
+      );
+}
+
+/// Tarjeta de vidrio con el insight de la IA.
+class _AiInsightCard extends StatelessWidget {
+  const _AiInsightCard({required this.message, required this.onTap});
+
+  final String message;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final koro = context.koroColors;
+    return GlassCard(
+      onTap: onTap,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.psychology_outlined, size: 20, color: koro.accent),
+              const SizedBox(width: AppSpacing.sm),
+              const _SectionLabel('AI INSIGHT'),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.md),
+          Text(message,
+              style: AppTextStyles.bodyMedium(koro.foreground),
+              maxLines: 6,
+              overflow: TextOverflow.ellipsis),
+          const SizedBox(height: AppSpacing.md),
+          Text('Abrir el asistente →',
+              style: AppTextStyles.labelMedium(koro.accent)),
+        ],
+      ),
+    );
+  }
+}
+
+/// "Flujo de Caja": barras de progreso de ingresos y gastos del mes.
+class _CashFlowCard extends StatelessWidget {
+  const _CashFlowCard({required this.income, required this.expense});
+
+  final double income;
+  final double expense;
+
+  @override
+  Widget build(BuildContext context) {
+    final koro = context.koroColors;
+    final double max = income > expense ? income : expense;
+    double ratio(double v) => max <= 0 ? 0 : (v / max).clamp(0.0, 1.0);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Flujo de Caja',
+            style: AppTextStyles.titleLarge(koro.foreground)),
+        const SizedBox(height: AppSpacing.lg),
+        GlassCard(
+          child: Column(
+            children: [
+              _FlowRow(
+                label: 'Ingresos',
+                amount: income,
+                ratio: ratio(income),
+                color: koro.success,
+              ),
+              const SizedBox(height: AppSpacing.xxl),
+              _FlowRow(
+                label: 'Gastos',
+                amount: expense,
+                ratio: ratio(expense),
+                color: koro.danger,
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _FlowRow extends StatelessWidget {
+  const _FlowRow({
+    required this.label,
+    required this.amount,
+    required this.ratio,
+    required this.color,
+  });
+
+  final String label;
+  final double amount;
+  final double ratio;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    final koro = context.koroColors;
+    return Column(
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(label,
+                  style: AppTextStyles.labelMedium(koro.mutedForeground)),
+            ),
+            Text(AppFormatters.currency(amount),
+                style: AppTextStyles.numericSmall(koro.foreground)),
+          ],
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(AppRadii.pill),
+          child: Stack(
+            children: [
+              Container(
+                  height: 8, color: koro.foreground.withValues(alpha: 0.1)),
+              FractionallySizedBox(
+                widthFactor: ratio,
+                child: Container(
+                  height: 8,
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [color, color.withValues(alpha: 0.6)],
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Tarjeta de alerta con barra de acento izquierda.
+class _AlertCard extends StatelessWidget {
+  const _AlertCard({
+    required this.icon,
+    required this.color,
+    required this.label,
+    required this.title,
+    required this.description,
+    required this.actionLabel,
+    required this.onTap,
+    this.trailing,
+  });
+
+  final IconData icon;
+  final Color color;
+  final String label;
+  final String title;
+  final String description;
+  final String actionLabel;
+  final VoidCallback onTap;
+
+  /// Monto destacado a la derecha del título (deuda pendiente, servicio).
+  final String? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    final koro = context.koroColors;
+    return GlassCard(
+      accentColor: color,
+      onTap: onTap,
+      padding: const EdgeInsets.fromLTRB(
+          AppSpacing.xl, AppSpacing.lg, AppSpacing.lg, AppSpacing.lg),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 22, color: color),
+          const SizedBox(width: AppSpacing.md),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _SectionLabel(label),
+                const SizedBox(height: AppSpacing.xs),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Text(title,
+                          style: AppTextStyles.titleMedium(koro.foreground)),
+                    ),
+                    if (trailing != null) ...[
+                      const SizedBox(width: AppSpacing.sm),
+                      Text(trailing!,
+                          style: AppTextStyles.numericSmall(color)),
+                    ],
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                Text(description,
+                    style: AppTextStyles.bodyMedium(koro.mutedForeground)),
+                const SizedBox(height: AppSpacing.sm),
+                Text('$actionLabel →',
+                    style: AppTextStyles.labelMedium(koro.accent)),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _QuickAccess extends StatelessWidget {
+  const _QuickAccess({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final koro = context.koroColors;
+    return GlassCard(
+      onTap: onTap,
+      padding: const EdgeInsets.symmetric(
+          vertical: AppSpacing.lg, horizontal: AppSpacing.sm),
+      child: Column(
+        children: [
+          Icon(icon, size: 24, color: koro.foreground),
+          const SizedBox(height: AppSpacing.sm),
+          Text(label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: AppTextStyles.labelSmall(koro.mutedForeground)),
         ],
       ),
     );

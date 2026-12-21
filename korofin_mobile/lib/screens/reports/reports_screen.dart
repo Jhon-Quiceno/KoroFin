@@ -11,10 +11,11 @@ import '../../data/formatters.dart';
 import '../../models/analysis.dart';
 import '../../models/report.dart';
 import '../../state/reports/report_controller.dart';
-import '../../theme/app_colors.dart';
 import '../../theme/app_spacing.dart';
+import '../../theme/app_text_styles.dart';
+import '../../theme/app_theme.dart';
 import '../../widgets/cards/kpi_card.dart';
-import '../../widgets/cards/section_card.dart';
+import '../../widgets/cards/glass_card.dart';
 import '../../widgets/charts/trend_line_chart.dart';
 
 /// Pantalla 12 — Reportes: selector de mes, KPIs, tendencia de ahorro de 6
@@ -61,6 +62,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
   @override
   Widget build(BuildContext context) {
     final DateTime month = ref.watch(selectedReportMonthProvider);
+    final koro = context.koroColors;
     final AsyncValue<ReportData> report = ref.watch(reportProvider);
     final AsyncValue<List<MonthlyTotal>> trend = ref.watch(reportTrendProvider);
 
@@ -113,7 +115,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                         DateFormat('MMMM y', 'es_CO').format(month),
                       ) ??
                       '',
-                  style: Theme.of(context).textTheme.titleMedium,
+                  style: AppTextStyles.titleMedium(koro.foreground),
                 ),
                 IconButton(
                   onPressed: isCurrentOrFuture ? null : () => shift(1),
@@ -134,31 +136,31 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                   label: 'Ingresos',
                   value: AppFormatters.currency(data.monthly.totalIncome),
                   icon: Icons.arrow_downward_rounded,
-                  color: AppColors.success,
+                  color: koro.success,
                 ),
                 KpiCard(
                   label: 'Gastos',
                   value: AppFormatters.currency(data.monthly.totalExpense),
                   icon: Icons.arrow_upward_rounded,
-                  color: AppColors.accent,
+                  color: koro.danger,
                 ),
                 KpiCard(
                   label: 'Ahorro',
                   value: AppFormatters.currency(data.monthly.totalSavings),
                   icon: Icons.savings_outlined,
-                  color: AppColors.info,
+                  color: koro.info,
                   trend: data.monthly.totalSavings >= 0 ? 'Positivo' : 'Negativo',
                 ),
                 KpiCard(
                   label: 'Tasa de ahorro',
                   value: '${data.monthly.savingsRate.toStringAsFixed(1)}%',
                   icon: Icons.trending_up_rounded,
-                  color: AppColors.warning,
+                  color: koro.warning,
                 ),
               ],
             ),
             const SizedBox(height: AppSpacing.lg),
-            SectionCard(
+            _GlassSection(
               title: 'Ahorro (últimos 6 meses)',
               child: trend.maybeWhen(
                 data: (series) => TrendLineChart(
@@ -180,7 +182,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
             ),
             const SizedBox(height: AppSpacing.lg),
             if (data.monthly.topExpenseCategories.isNotEmpty) ...[
-              SectionCard(
+              _GlassSection(
                 title: 'Gasto por categoría',
                 child: Column(
                   children: [
@@ -191,10 +193,13 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                             vertical: AppSpacing.xs),
                         child: Row(
                           children: [
-                            Expanded(child: Text(c.categoryName)),
+                            Expanded(
+                                child: Text(c.categoryName,
+                                    style: AppTextStyles.bodyMedium(
+                                        koro.foreground))),
                             Text(AppFormatters.currency(c.total),
-                                style: const TextStyle(
-                                    fontWeight: FontWeight.w600)),
+                                style:
+                                    AppTextStyles.numericSmall(koro.foreground)),
                           ],
                         ),
                       ),
@@ -204,12 +209,13 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
               const SizedBox(height: AppSpacing.lg),
             ],
             Text('Movimientos del período',
-                style: Theme.of(context).textTheme.titleMedium),
+                style: AppTextStyles.titleMedium(koro.foreground)),
             const SizedBox(height: AppSpacing.sm),
             if (data.movements.isEmpty)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: AppSpacing.lg),
-                child: Text('Sin movimientos en este mes.'),
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: AppSpacing.lg),
+                child: Text('Sin movimientos en este mes.',
+                    style: AppTextStyles.bodyMedium(koro.mutedForeground)),
               )
             else
               for (final ReportMovement m in data.movements)
@@ -228,6 +234,7 @@ class _ReportMovementRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final koro = context.koroColors;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
       child: Row(
@@ -236,13 +243,16 @@ class _ReportMovementRow extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(movement.description?.isNotEmpty == true
-                    ? movement.description!
-                    : movement.categoryName),
+                Text(
+                  movement.description?.isNotEmpty == true
+                      ? movement.description!
+                      : movement.categoryName,
+                  style: AppTextStyles.bodyMediumMedium(koro.foreground),
+                ),
                 Text(
                   '${movement.categoryName} · '
                   '${AppFormatters.shortDate(movement.date)}',
-                  style: Theme.of(context).textTheme.bodyMedium,
+                  style: AppTextStyles.labelSmall(koro.mutedForeground),
                 ),
               ],
             ),
@@ -250,14 +260,37 @@ class _ReportMovementRow extends StatelessWidget {
           Text(
             '${movement.isIncome ? '+' : '-'}'
             '${AppFormatters.currency(movement.amount)}',
-            style: TextStyle(
-              fontWeight: FontWeight.w700,
-              color: movement.isIncome
-                  ? AppColors.success
-                  : Theme.of(context).colorScheme.onSurface,
-            ),
+            style: AppTextStyles.numericSmall(
+                movement.isIncome ? koro.success : koro.danger),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Sección de vidrio con título en mayúsculas pequeñas.
+class _GlassSection extends StatelessWidget {
+  const _GlassSection({required this.title, required this.child});
+
+  final String title;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final koro = context.koroColors;
+    return GlassCard(
+      child: SizedBox(
+        width: double.infinity,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(title.toUpperCase(),
+                style: AppTextStyles.labelSmall(koro.mutedForeground)),
+            const SizedBox(height: AppSpacing.md),
+            child,
+          ],
+        ),
       ),
     );
   }

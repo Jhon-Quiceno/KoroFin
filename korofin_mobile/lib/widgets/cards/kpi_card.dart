@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 
 import '../../theme/app_spacing.dart';
+import '../../theme/app_text_styles.dart';
 import '../../theme/app_theme.dart';
+import 'glass_card.dart';
 
-/// Small KPI summary tile used in Reportes (total ingresos/gastos/ahorro).
+/// Tarjeta KPI pequeña de Reportes (total ingresos/gastos/ahorro).
 class KpiCard extends StatelessWidget {
   const KpiCard({
     super.key,
@@ -23,29 +25,34 @@ class KpiCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final koro = context.koroColors;
-    return Container(
+    return GlassCard(
       padding: const EdgeInsets.all(AppSpacing.md),
-      decoration: BoxDecoration(
-        color: koro.surface,
-        borderRadius: BorderRadius.circular(AppRadii.lg),
-        border: Border.all(color: koro.border),
-      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
             width: 32,
             height: 32,
-            decoration: BoxDecoration(color: color.withValues(alpha: 0.14), borderRadius: BorderRadius.circular(AppRadii.sm)),
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: 0.15),
+              shape: BoxShape.circle,
+            ),
             child: Icon(icon, size: 16, color: color),
           ),
           const SizedBox(height: AppSpacing.sm),
-          Text(label, style: Theme.of(context).textTheme.bodyMedium),
-          const SizedBox(height: 2),
-          Text(value, style: Theme.of(context).textTheme.titleLarge, maxLines: 1, overflow: TextOverflow.ellipsis),
+          Text(label.toUpperCase(),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: AppTextStyles.caption(koro.mutedForeground)
+                  .copyWith(letterSpacing: 0.8)),
+          const SizedBox(height: AppSpacing.xs),
+          Text(value,
+              style: AppTextStyles.numericData(koro.foreground),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis),
           if (trend != null) ...[
-            const SizedBox(height: 2),
-            Text(trend!, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: color)),
+            const SizedBox(height: AppSpacing.xs),
+            Text(trend!, style: AppTextStyles.labelSmall(color)),
           ],
         ],
       ),

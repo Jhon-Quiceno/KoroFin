@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 
-import '../../theme/app_colors.dart';
 import '../../theme/app_spacing.dart';
+import '../../theme/app_text_styles.dart';
 import '../../theme/app_theme.dart';
 
-/// Campo de las pantallas de acceso: etiqueta fija arriba y caja de 56 de alto
-/// con esquinas de 16, según el diseño de login y registro.
+/// Campo de las pantallas de acceso: etiqueta fija arriba y campo de precisión
+/// (línea inferior; contorno píldora al enfocar) según el tema.
 ///
 /// Con [isPassword] oculta el texto y agrega el botón para mostrarlo.
 class AuthTextField extends StatefulWidget {
@@ -37,15 +37,7 @@ class AuthTextField extends StatefulWidget {
 }
 
 class _AuthTextFieldState extends State<AuthTextField> {
-  static const double _radius = AppRadii.lg;
-
   late bool _obscure = widget.isPassword;
-
-  OutlineInputBorder _border(Color color, {double width = 1}) =>
-      OutlineInputBorder(
-        borderRadius: BorderRadius.circular(_radius),
-        borderSide: BorderSide(color: color, width: width),
-      );
 
   @override
   Widget build(BuildContext context) {
@@ -74,18 +66,12 @@ class _AuthTextFieldState extends State<AuthTextField> {
           style: theme.textTheme.bodyLarge?.copyWith(fontSize: 16),
           decoration: InputDecoration(
             hintText: widget.hintText,
-            filled: true,
-            fillColor: koro.surface,
-            // 56 de alto con texto de 16: (56 - 24) / 2 de relleno vertical.
+            // Campo "de precisión": bordes y relleno vienen del tema (línea
+            // inferior, contorno píldora al enfocar).
             contentPadding: const EdgeInsets.symmetric(
               horizontal: AppSpacing.lg,
               vertical: 16,
             ),
-            border: _border(koro.border),
-            enabledBorder: _border(koro.border),
-            focusedBorder: _border(AppColors.accent, width: 1.5),
-            errorBorder: _border(AppColors.destructive),
-            focusedErrorBorder: _border(AppColors.destructive, width: 1.5),
             suffixIcon: widget.isPassword
                 ? IconButton(
                     tooltip: _obscure
@@ -124,18 +110,17 @@ class AuthPrimaryButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ElevatedButton(
-      style: ElevatedButton.styleFrom(
-        minimumSize: const Size.fromHeight(56),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppRadii.lg),
-        ),
-      ),
+      // La forma de píldora y los colores vienen del tema.
+      style: ElevatedButton.styleFrom(minimumSize: const Size.fromHeight(56)),
       onPressed: loading ? null : onPressed,
       child: loading
-          ? const SizedBox(
+          ? SizedBox(
               width: 20,
               height: 20,
-              child: CircularProgressIndicator(strokeWidth: 2.5),
+              child: CircularProgressIndicator(
+                strokeWidth: 2.5,
+                color: context.koroColors.onAccent,
+              ),
             )
           : Text(label),
     );
@@ -160,10 +145,7 @@ class AuthSwitchLink extends StatelessWidget {
   Widget build(BuildContext context) {
     final koro = context.koroColors;
     final ThemeData theme = Theme.of(context);
-    // El índigo de marca no alcanza contraste de texto sobre el fondo oscuro.
-    final Color linkColor = theme.brightness == Brightness.dark
-        ? AppColors.accentOnDark
-        : AppColors.accent;
+    final Color linkColor = koro.foreground;
     return Center(
       child: Wrap(
         alignment: WrapAlignment.center,
@@ -182,10 +164,7 @@ class AuthSwitchLink extends StatelessWidget {
               foregroundColor: linkColor,
               minimumSize: const Size(48, 48),
               padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
-              textStyle: const TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.w600,
-              ),
+              textStyle: AppTextStyles.titleMedium(linkColor),
             ),
             child: Text(action),
           ),

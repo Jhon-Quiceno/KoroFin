@@ -6,7 +6,9 @@ import '../../core/network/api_exception.dart';
 import '../../models/movement.dart';
 import '../../state/movements/movements_controller.dart';
 import '../../theme/app_spacing.dart';
+import '../../theme/app_text_styles.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/cards/glass_card.dart';
 import '../movements/transaction_form_sheet.dart';
 
 /// Pantalla 17 — Quick Add: alta rápida desde el FAB de cualquier pantalla
@@ -105,12 +107,28 @@ class _QuickAddOptionTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final koro = context.koroColors;
-    return ListTile(
-      contentPadding: EdgeInsets.zero,
-      leading: Icon(icon, size: 20, color: koro.accent),
-      title: Text(label),
-      trailing: const Icon(Icons.chevron_right_rounded),
+    return GlassCard(
       onTap: onTap,
+      padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.lg, vertical: AppSpacing.md),
+      child: Row(
+        children: [
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: koro.foreground.withValues(alpha: 0.08),
+              shape: BoxShape.circle,
+            ),
+            child: Icon(icon, size: 20, color: koro.foreground),
+          ),
+          const SizedBox(width: AppSpacing.md),
+          Expanded(
+            child: Text(label, style: AppTextStyles.titleMedium(koro.foreground)),
+          ),
+          Icon(Icons.chevron_right_rounded, color: koro.mutedForeground),
+        ],
+      ),
     );
   }
 }

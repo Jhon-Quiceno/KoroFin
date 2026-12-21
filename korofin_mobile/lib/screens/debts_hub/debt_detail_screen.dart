@@ -8,7 +8,8 @@ import '../../state/debts/debts_controller.dart';
 import '../../theme/app_spacing.dart';
 import '../../theme/app_text_styles.dart';
 import '../../theme/app_theme.dart';
-import '../../widgets/cards/section_card.dart';
+import '../../widgets/cards/glass_card.dart';
+import 'hub_widgets.dart';
 import 'new_debt_sheet.dart';
 
 /// Detalle de una deuda con su historial de abonos y cargos y las acciones de
@@ -158,39 +159,56 @@ class DebtDetailScreen extends ConsumerWidget {
           return ListView(
             padding: const EdgeInsets.all(AppSpacing.lg),
             children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(AppRadii.pill),
-                child: LinearProgressIndicator(
-                  value: debt.progress,
-                  minHeight: 10,
-                  backgroundColor: koro.surfaceElevated,
+              GlassCard(
+                strong: true,
+                accentColor: debt.isSettled ? koro.success : koro.danger,
+                padding: const EdgeInsets.fromLTRB(AppSpacing.xl,
+                    AppSpacing.lg, AppSpacing.lg, AppSpacing.lg),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const HubCaption('Pendiente'),
+                    const SizedBox(height: AppSpacing.xs),
+                    Text(AppFormatters.currency(debt.remainingAmount),
+                        style: AppTextStyles.numericLarge(koro.foreground)),
+                    const SizedBox(height: AppSpacing.lg),
+                    HubProgressBar(
+                        value: debt.progress,
+                        color: debt.isSettled ? koro.success : koro.danger),
+                    const SizedBox(height: AppSpacing.sm),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                            'Pagado ${AppFormatters.currency(debt.paidAmount)}',
+                            style:
+                                AppTextStyles.labelSmall(koro.mutedForeground)),
+                        Text(
+                            'Total ${AppFormatters.currency(debt.totalAmount)}',
+                            style:
+                                AppTextStyles.labelSmall(koro.mutedForeground)),
+                      ],
+                    ),
+                  ],
                 ),
               ),
-              const SizedBox(height: AppSpacing.sm),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text('Pagado ${AppFormatters.currency(debt.paidAmount)}',
-                      style: Theme.of(context).textTheme.bodyMedium),
-                  Text('Total ${AppFormatters.currency(debt.totalAmount)}',
-                      style: Theme.of(context).textTheme.bodyMedium),
-                ],
-              ),
               const SizedBox(height: AppSpacing.lg),
-              SectionCard(
-                title: 'Resumen',
+              GlassCard(
                 child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    _InfoRow(
+                    const HubCaption('Resumen'),
+                    const SizedBox(height: AppSpacing.sm),
+                    HubInfoRow(
                         label: 'Restante',
                         value: AppFormatters.currency(debt.remainingAmount)),
                     if (debt.interestRate != null)
-                      _InfoRow(
+                      HubInfoRow(
                           label: 'Tasa de interés',
                           value:
                               '${debt.interestRate!.toStringAsFixed(1)}%'),
                     if (debt.dueDate != null)
-                      _InfoRow(
+                      HubInfoRow(
                           label: 'Vencimiento',
                           value: AppFormatters.longDate(debt.dueDate!)),
                   ],
@@ -200,7 +218,7 @@ class DebtDetailScreen extends ConsumerWidget {
               Row(
                 children: [
                   Expanded(
-                    child: FilledButton.tonalIcon(
+                    child: ElevatedButton.icon(
                       onPressed: debt.isSettled
                           ? null
                           : () => _addPayment(context, ref),
@@ -210,7 +228,7 @@ class DebtDetailScreen extends ConsumerWidget {
                   ),
                   const SizedBox(width: AppSpacing.md),
                   Expanded(
-                    child: FilledButton.tonalIcon(
+                    child: OutlinedButton.icon(
                       onPressed: () => _addCharge(context, ref),
                       icon: const Icon(Icons.add),
                       label: const Text('Cargo'),
@@ -218,33 +236,51 @@ class DebtDetailScreen extends ConsumerWidget {
                   ),
                 ],
               ),
-              const SizedBox(height: AppSpacing.lg),
+              const SizedBox(height: AppSpacing.xxxl),
               Text('Historial',
-                  style: Theme.of(context).textTheme.titleMedium),
-              const SizedBox(height: AppSpacing.sm),
+                  style: AppTextStyles.titleLarge(koro.foreground)),
+              const SizedBox(height: AppSpacing.md),
               if (history.isEmpty)
                 const Text('Sin movimientos todavía.')
               else
                 for (final e in history)
-                  Card(
-                    child: ListTile(
-                      leading: CircleAvatar(
-                        backgroundColor: (e.isPayment ? koro.success : koro.warning)
-                            .withValues(alpha: 0.14),
-                        child: Icon(
-                          e.isPayment ? Icons.south_west : Icons.north_east,
-                          color: e.isPayment ? koro.success : koro.warning,
-                          size: 18,
-                        ),
-                      ),
-                      title: Text(
-                        '${e.isPayment ? '-' : '+'}${AppFormatters.currency(e.amount)}',
-                      ),
-                      subtitle: Text(
-                        [
-                          AppFormatters.longDate(e.date),
-                          if (e.text != null && e.text!.isNotEmpty) e.text!,
-                        ].join(' · '),
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                    child: GlassCard(
+                      padding: const EdgeInsets.all(AppSpacing.md),
+                      child: Row(
+                        children: [
+                          CircleAvatar(
+                            backgroundColor:
+                                (e.isPayment ? koro.success : koro.warning)
+                                    .withValues(alpha: 0.15),
+                            child: Icon(
+                              e.isPayment
+                                  ? Icons.south_west
+                                  : Icons.north_east,
+                              color: e.isPayment ? koro.success : koro.warning,
+                              size: 18,
+                            ),
+                          ),
+                          const SizedBox(width: AppSpacing.md),
+                          Expanded(
+                            child: Text(
+                              [
+                                AppFormatters.longDate(e.date),
+                                if (e.text != null && e.text!.isNotEmpty)
+                                  e.text!,
+                              ].join(' · '),
+                              style:
+                                  AppTextStyles.bodyMedium(koro.mutedForeground),
+                            ),
+                          ),
+                          const SizedBox(width: AppSpacing.sm),
+                          Text(
+                            '${e.isPayment ? '-' : '+'}${AppFormatters.currency(e.amount)}',
+                            style: AppTextStyles.numericSmall(
+                                e.isPayment ? koro.success : koro.warning),
+                          ),
+                        ],
                       ),
                     ),
                   ),
@@ -268,27 +304,6 @@ class _HistoryEntry {
   final double amount;
   final bool isPayment;
   final String? text;
-}
-
-class _InfoRow extends StatelessWidget {
-  const _InfoRow({required this.label, required this.value});
-
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 4),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text(label, style: Theme.of(context).textTheme.bodyMedium),
-            Text(value,
-                style: AppTextStyles.bodyMediumMedium(
-                    context.koroColors.foreground)),
-          ],
-        ),
-      );
 }
 
 /// Diálogo simple de monto + texto opcional.
