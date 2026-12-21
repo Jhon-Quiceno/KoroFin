@@ -377,11 +377,14 @@ class _NotificationPreferencesSection extends ConsumerWidget {
   }
 
   Widget _switch(String label, bool value, ValueChanged<bool> onChanged) =>
-      SwitchListTile.adaptive(
-        contentPadding: EdgeInsets.zero,
-        title: Text(label),
-        value: value,
-        onChanged: onChanged,
+      Material(
+        type: MaterialType.transparency,
+        child: SwitchListTile.adaptive(
+          contentPadding: EdgeInsets.zero,
+          title: Text(label),
+          value: value,
+          onChanged: onChanged,
+        ),
       );
 }
 
@@ -410,13 +413,16 @@ class _SecuritySection extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final lockState = ref.watch(lockControllerProvider);
-    return SwitchListTile.adaptive(
-      contentPadding: EdgeInsets.zero,
-      title: const Text('Bloqueo de la app'),
-      subtitle:
-          const Text('Pide Face ID/huella al volver a abrir KoroFin.'),
-      value: lockState.enabled,
-      onChanged: (value) => _toggle(context, ref, value),
+    return Material(
+      type: MaterialType.transparency,
+      child: SwitchListTile.adaptive(
+        contentPadding: EdgeInsets.zero,
+        title: const Text('Bloqueo de la app'),
+        subtitle:
+            const Text('Pide Face ID/huella al volver a abrir KoroFin.'),
+        value: lockState.enabled,
+        onChanged: (value) => _toggle(context, ref, value),
+      ),
     );
   }
 }
@@ -430,12 +436,17 @@ class _SettingsTile extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => ListTile(
-        contentPadding: EdgeInsets.zero,
-        leading: Icon(icon, size: 20),
-        title: Text(label),
-        trailing: const Icon(Icons.chevron_right_rounded),
-        onTap: onTap,
+  // El ListTile necesita un Material ancestro sin decoración: dentro de la
+  // tarjeta de vidrio el relleno tapaba su fondo y la onda al tocar.
+  Widget build(BuildContext context) => Material(
+        type: MaterialType.transparency,
+        child: ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: Icon(icon, size: 20),
+          title: Text(label),
+          trailing: const Icon(Icons.chevron_right_rounded),
+          onTap: onTap,
+        ),
       );
 }
 

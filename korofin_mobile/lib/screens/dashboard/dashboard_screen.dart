@@ -8,9 +8,13 @@ import '../../data/category_visuals.dart';
 import '../../data/formatters.dart';
 import '../../models/ai.dart';
 import '../../models/analysis.dart';
+import '../../models/debt.dart';
+import '../../models/recurring_payment.dart';
 import '../../state/ai/ai_controller.dart';
 import '../../state/auth/auth_controller.dart';
 import '../../state/dashboard/dashboard_controller.dart';
+import '../../state/debts/debts_controller.dart';
+import '../../state/recurring/recurring_controller.dart';
 import '../../theme/app_spacing.dart';
 import '../../theme/app_text_styles.dart';
 import '../../theme/app_theme.dart';
@@ -36,6 +40,12 @@ class DashboardScreen extends ConsumerWidget {
     );
 
     final AsyncValue<AiInsight?> insight = ref.watch(latestInsightProvider);
+    // Deudas y servicios alimentan las tarjetas de alerta; si todavía no cargan
+    // (o fallan) simplemente no se muestran.
+    final List<Debt> debts = ref.watch(debtsProvider).valueOrNull ?? const <Debt>[];
+    final List<RecurringPayment> services =
+        ref.watch(recurringPaymentsProvider).valueOrNull ??
+            const <RecurringPayment>[];
 
     return Scaffold(
       body: Column(
@@ -65,6 +75,8 @@ class DashboardScreen extends ConsumerWidget {
                 child: _DashboardBody(
                   data: data,
                   insight: insight.valueOrNull,
+                  debts: debts,
+                  services: services,
                 ),
               ),
             ),
@@ -80,10 +92,37 @@ class DashboardScreen extends ConsumerWidget {
 }
 
 class _DashboardBody extends StatelessWidget {
-  const _DashboardBody({required this.data, this.insight});
+  const _DashboardBody({
+    required this.data,
+    this.insight,
+    this.debts = const <Debt>[],
+    this.services = const <RecurringPayment>[],
+  });
 
   final DashboardData data;
   final AiInsight? insight;
+  final List<Debt> debts;
+  final List<RecurringPayment> services;
+
+  /// Deuda a destacar: la no saldada que vence primero (o, sin fechas, la de
+  /// mayor saldo pendiente).
+  Debt? get _featuredDebt {
+    final List<Debt> open = debts.where((d) => !d.isSettled).toList();
+    if (open.isEmpty) return null;
+    open.sort((a, b) {
+      final DateTime? da = a.dueDate;
+      final DateTime? db = b.dueDate;
+      if (da != null && db != null) return da.compareTo(db);
+      if (da != null) return -1;
+      if (db != null) return 1;
+      return b.remainingAmount.compareTo(a.remainingAmount);
+    });
+    return open.first;
+  }
+
+  List<RecurringPayment> get _dueServices =>
+      services.where((r) => r.isDueSoon).toList()
+        ..sort((a, b) => a.nextPaymentDate.compareTo(b.nextPaymentDate));
 
   String _monthShort(int month) =>
       toBeginningOfSentenceCase(
@@ -130,6 +169,36 @@ class _DashboardBody extends StatelessWidget {
           ],
           const SizedBox(height: AppSpacing.section),
           _CashFlowCard(income: s.totalIncome, expense: s.totalExpense),
+          if (_featuredDebt != null) ...[
+            const SizedBox(height: AppSpacing.xxxl),
+            _AlertCard(
+              icon: Icons.credit_card_outlined,
+              color: koro.danger,
+              label: 'DEUDA PENDIENTE',
+              title: _featuredDebt!.name,
+              description: _featuredDebt!.dueDate == null
+                  ? 'Saldo por pagar.'
+                  : 'Vence el ${DateFormat('d MMM', 'es_CO').format(_featuredDebt!.dueDate!)}.',
+              actionLabel: 'Ver deudas',
+              trailing: AppFormatters.currency(_featuredDebt!.remainingAmount),
+              onTap: () => context.go('/debts'),
+            ),
+          ],
+          if (_dueServices.isNotEmpty) ...[
+            const SizedBox(height: AppSpacing.lg),
+            _AlertCard(
+              icon: Icons.receipt_long_outlined,
+              color: koro.warning,
+              label: 'SERVICIOS POR VENCER',
+              title: _dueServices.first.name,
+              description: _dueServices.length == 1
+                  ? 'Próximo pago de tus servicios recurrentes.'
+                  : '${_dueServices.length} servicios vencen pronto.',
+              actionLabel: 'Pagar',
+              trailing: AppFormatters.currency(_dueServices.first.amount),
+              onTap: () => context.go('/debts'),
+            ),
+          ],
           if (data.prediction != null) ...[
             const SizedBox(height: AppSpacing.xxxl),
             _AlertCard(
@@ -386,6 +455,7 @@ class _AlertCard extends StatelessWidget {
     required this.description,
     required this.actionLabel,
     required this.onTap,
+    this.trailing,
   });
 
   final IconData icon;
@@ -395,6 +465,9 @@ class _AlertCard extends StatelessWidget {
   final String description;
   final String actionLabel;
   final VoidCallback onTap;
+
+  /// Monto destacado a la derecha del título (deuda pendiente, servicio).
+  final String? trailing;
 
   @override
   Widget build(BuildContext context) {
@@ -415,7 +488,20 @@ class _AlertCard extends StatelessWidget {
               children: [
                 _SectionLabel(label),
                 const SizedBox(height: AppSpacing.xs),
-                Text(title, style: AppTextStyles.titleMedium(koro.foreground)),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Text(title,
+                          style: AppTextStyles.titleMedium(koro.foreground)),
+                    ),
+                    if (trailing != null) ...[
+                      const SizedBox(width: AppSpacing.sm),
+                      Text(trailing!,
+                          style: AppTextStyles.numericSmall(color)),
+                    ],
+                  ],
+                ),
                 const SizedBox(height: AppSpacing.xs),
                 Text(description,
                     style: AppTextStyles.bodyMedium(koro.mutedForeground)),

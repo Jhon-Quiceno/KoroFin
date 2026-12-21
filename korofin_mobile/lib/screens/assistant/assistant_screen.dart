@@ -129,7 +129,7 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen> {
                     controller: _input,
                     enabled: providerOk && !sending,
                     decoration: const InputDecoration(
-                        hintText: 'Preguntar a la IA sobre mis finanzas'),
+                        hintText: 'Pregunta sobre tus finanzas'),
                     onSubmitted: _send,
                   ),
                 ),
