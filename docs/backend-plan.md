@@ -1007,10 +1007,13 @@ reinicio de cuota. La causa fue el pinger cada 5 min: mantenía Render despierto
 cómputo de Neon activo las 24 h. Neon suspende el cómputo a los 5 min sin consultas; Render
 suspende el servicio a los 15 min sin tráfico.
 
-Regla: **no mantener nada despierto.** El pinger externo (cron-job.org o UptimeRobot) se
-desactiva o se espacia a **6 h o más**. Cada despertar cuesta ~9 min de cómputo en Neon (~3,5 min
-de arranque + 5 min hasta la suspensión): 4 despertares al día son ~18 h de cómputo al mes
-(~4,5 CU-horas), muy por debajo de las 100 disponibles. Con pings cada 5 min eran ~110.
+Regla: **no mantener nada despierto.** El pinger externo (cron-job.org o UptimeRobot) va a un
+intervalo de **30 min**. Nunca por debajo: a 5-10 min Neon casi no llega a suspenderse. Cada
+despertar cuesta entre ~6 y ~9 min de cómputo en Neon (arranque + 5 min hasta la suspensión):
+48 despertares al día son entre 144 y 216 h de cómputo al mes, es decir **36-54 CU-horas** a
+0,25 CU, por debajo de las 100 disponibles. Con pings cada 5 min eran ~110. Es una estimación, no
+una medición: revisar `active_time` del proyecto en Neon tras unos días y, si se acerca a las
+100 CU-horas, subir el intervalo a 1 h.
 
 Si el ping tiene timeout corto (cron-job.org limita a 30 s) no importa: la petición ya despertó el
 servicio aunque el ping marque timeout.
