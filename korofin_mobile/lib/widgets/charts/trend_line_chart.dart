@@ -2,7 +2,6 @@ import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 
 import '../../data/formatters.dart';
-import '../../theme/app_colors.dart';
 import '../../theme/app_theme.dart';
 
 /// 6-month trend line chart used in Reportes/Análisis.
@@ -43,6 +42,7 @@ class TrendLineChart extends StatelessWidget {
           lineTouchData: LineTouchData(
             enabled: true,
             touchTooltipData: LineTouchTooltipData(
+              getTooltipColor: (_) => koro.surfaceElevated,
               // Por defecto fl_chart muestra `spot.y.toString()` (ej.
               // "4000000.0"); lo reemplazamos por el formato de moneda COP.
               getTooltipItems: (touchedSpots) => touchedSpots
@@ -52,7 +52,7 @@ class TrendLineChart extends StatelessWidget {
                       TextStyle(
                         color: spot.bar.gradient?.colors.first ??
                             spot.bar.color ??
-                            Colors.blueGrey,
+                            koro.foreground,
                         fontWeight: FontWeight.bold,
                         fontSize: 14,
                       ),
@@ -65,10 +65,20 @@ class TrendLineChart extends StatelessWidget {
             LineChartBarData(
               spots: [for (int i = 0; i < values.length; i++) FlSpot(i.toDouble(), values[i])],
               isCurved: true,
-              color: AppColors.accent,
+              color: koro.success,
               barWidth: 3,
               dotData: const FlDotData(show: false),
-              belowBarData: BarAreaData(show: true, color: AppColors.accent.withValues(alpha: 0.12)),
+              belowBarData: BarAreaData(
+                show: true,
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    koro.success.withValues(alpha: 0.25),
+                    koro.success.withValues(alpha: 0),
+                  ],
+                ),
+              ),
             ),
           ],
         ),

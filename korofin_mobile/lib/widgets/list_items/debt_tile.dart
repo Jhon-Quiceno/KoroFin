@@ -3,10 +3,14 @@ import 'package:flutter/material.dart';
 import '../../data/formatters.dart';
 import '../../models/debt.dart';
 import '../../theme/app_spacing.dart';
+import '../../theme/app_text_styles.dart';
 import '../../theme/app_theme.dart';
+import '../cards/glass_card.dart';
+import '../common/gradient_progress_bar.dart';
 
-/// Fila de una deuda con barra de progreso pagado/restante, tocable para abrir
-/// el detalle.
+/// Tarjeta de una deuda: barra de acento izquierda (rojo si vence en una
+/// semana o ya venció, ámbar si no), barra de progreso pagado/pendiente,
+/// tocable para abrir el detalle.
 class DebtTile extends StatelessWidget {
   const DebtTile({super.key, required this.debt, required this.onTap});
 
@@ -16,60 +20,54 @@ class DebtTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final koro = context.koroColors;
-    return Card(
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(AppRadii.lg),
-        child: Padding(
-          padding: const EdgeInsets.all(AppSpacing.lg),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+    final ThemeData theme = Theme.of(context);
+    final DateTime? due = debt.dueDate;
+    final bool urgent =
+        due != null && due.difference(DateTime.now()).inDays <= 7;
+    return GlassCard(
+      accentColor: urgent ? koro.danger : koro.warning,
+      onTap: onTap,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
             children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(debt.name,
-                            style: Theme.of(context).textTheme.titleMedium),
-                        Text(
-                          debt.dueDate != null
-                              ? 'Vence ${AppFormatters.shortDate(debt.dueDate!)}'
-                              : (debt.interestRate != null
-                                  ? 'Interés ${debt.interestRate!.toStringAsFixed(1)}%'
-                                  : 'Sin fecha de vencimiento'),
-                          style: Theme.of(context).textTheme.bodyMedium,
-                        ),
-                      ],
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(debt.name, style: theme.textTheme.titleMedium),
+                    const SizedBox(height: 2),
+                    Text(
+                      due != null
+                          ? 'Vence ${AppFormatters.shortDate(due)}'
+                          : (debt.interestRate != null
+                              ? 'Interés ${debt.interestRate!.toStringAsFixed(1)}%'
+                              : 'Sin fecha de vencimiento'),
+                      style: theme.textTheme.bodyMedium,
                     ),
-                  ),
-                  Icon(Icons.chevron_right_rounded,
-                      color: koro.mutedForeground),
-                ],
-              ),
-              const SizedBox(height: AppSpacing.md),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(AppRadii.pill),
-                child: LinearProgressIndicator(
-                  value: debt.progress,
-                  minHeight: 8,
-                  backgroundColor: koro.surfaceElevated,
+                  ],
                 ),
               ),
-              const SizedBox(height: AppSpacing.sm),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text('Pagado ${AppFormatters.currency(debt.paidAmount)}',
-                      style: Theme.of(context).textTheme.bodyMedium),
-                  Text('Resta ${AppFormatters.currency(debt.remainingAmount)}',
-                      style: Theme.of(context).textTheme.bodyMedium),
-                ],
-              ),
+              const SizedBox(width: AppSpacing.sm),
+              Text(AppFormatters.currency(debt.remainingAmount),
+                  style: AppTextStyles.numericSmall(koro.foreground)),
+              Icon(Icons.chevron_right_rounded, color: koro.mutedForeground),
             ],
           ),
-        ),
+          const SizedBox(height: AppSpacing.md),
+          GradientProgressBar(value: debt.progress, color: koro.success),
+          const SizedBox(height: AppSpacing.sm),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text('Pagado ${AppFormatters.currency(debt.paidAmount)}',
+                  style: theme.textTheme.bodyMedium),
+              Text('Resta ${AppFormatters.currency(debt.remainingAmount)}',
+                  style: theme.textTheme.bodyMedium),
+            ],
+          ),
+        ],
       ),
     );
   }

@@ -2,7 +2,6 @@ import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 
 import '../../data/formatters.dart';
-import '../../theme/app_colors.dart';
 import '../../theme/app_theme.dart';
 
 /// Monthly income-vs-expense bar chart shown on the Dashboard.
@@ -49,6 +48,7 @@ class IncomeExpenseBarChart extends StatelessWidget {
           barTouchData: BarTouchData(
             enabled: true,
             touchTooltipData: BarTouchTooltipData(
+              getTooltipColor: (_) => koro.surfaceElevated,
               // Por defecto fl_chart muestra `rod.toY.toString()` (ej.
               // "4000000.0"); lo reemplazamos por el formato de moneda COP.
               getTooltipItem: (group, groupIndex, rod, rodIndex) {
@@ -69,8 +69,8 @@ class IncomeExpenseBarChart extends StatelessWidget {
               BarChartGroupData(
                 x: i,
                 barRods: [
-                  BarChartRodData(toY: data[i].$2, color: AppColors.success, width: 8, borderRadius: BorderRadius.circular(4)),
-                  BarChartRodData(toY: data[i].$3, color: AppColors.accent, width: 8, borderRadius: BorderRadius.circular(4)),
+                  BarChartRodData(toY: data[i].$2, color: koro.success, width: 8, borderRadius: BorderRadius.circular(4)),
+                  BarChartRodData(toY: data[i].$3, color: koro.danger, width: 8, borderRadius: BorderRadius.circular(4)),
                 ],
                 barsSpace: 4,
               ),

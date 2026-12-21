@@ -4,7 +4,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../state/offline_queue/offline_queue_controller.dart';
 import '../../state/offline_queue/offline_queue_state.dart';
 import '../../theme/app_spacing.dart';
+import '../../theme/app_text_styles.dart';
 import '../../theme/app_theme.dart';
+import '../cards/glass_card.dart';
 
 /// Aviso de movimientos creados sin conexión que todavía no se sincronizaron.
 /// Se oculta por completo cuando no hay pendientes; mientras sincroniza
@@ -33,14 +35,11 @@ class OfflineQueueBanner extends ConsumerWidget {
     return Padding(
       padding: const EdgeInsets.fromLTRB(
           AppSpacing.lg, 0, AppSpacing.lg, AppSpacing.md),
-      child: Container(
+      child: GlassCard(
+        radius: AppRadii.md,
+        accentColor: koro.warning,
         padding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.md, vertical: AppSpacing.sm),
-        decoration: BoxDecoration(
-          color: koro.warning.withValues(alpha: 0.12),
-          borderRadius: BorderRadius.circular(AppRadii.md),
-          border: Border.all(color: koro.warning.withValues(alpha: 0.3)),
-        ),
+            horizontal: AppSpacing.lg, vertical: AppSpacing.sm),
         child: Row(
           children: [
             Icon(Icons.cloud_off_outlined, size: 18, color: koro.warning),
@@ -48,11 +47,7 @@ class OfflineQueueBanner extends ConsumerWidget {
             Expanded(
               child: Text(
                 message,
-                style: TextStyle(
-                  color: koro.warning,
-                  fontWeight: FontWeight.w600,
-                  fontSize: 13,
-                ),
+                style: AppTextStyles.labelSmall(koro.foreground),
               ),
             ),
             if (state.syncing)
