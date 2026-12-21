@@ -2,12 +2,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/network/api_exception.dart';
+import '../../data/formatters.dart';
 import '../../models/debt.dart';
 import '../../state/debts/debts_controller.dart';
 import '../../theme/app_spacing.dart';
+import '../../theme/app_text_styles.dart';
+import '../../theme/app_theme.dart';
+import '../../widgets/cards/glass_card.dart';
 import '../../widgets/common/empty_state.dart';
-import '../../widgets/list_items/debt_tile.dart';
 import 'debt_detail_screen.dart';
+import 'hub_widgets.dart';
 import 'new_debt_sheet.dart';
 
 /// Sub-tab "Deudas" del hub de Deudas (pantalla 5), contra `/api/debts`.
@@ -70,20 +74,107 @@ class DebtsTab extends ConsumerWidget {
           onRefresh: () => ref.read(debtsProvider.notifier).refresh(),
           child: ListView.separated(
             padding: const EdgeInsets.fromLTRB(
-                AppSpacing.lg, AppSpacing.lg, AppSpacing.lg, 96),
-            itemCount: list.length,
+                AppSpacing.lg, AppSpacing.sm, AppSpacing.lg, 96),
+            // +1 por el encabezado "Deudas Activas".
+            itemCount: list.length + 1,
             separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.md),
-            itemBuilder: (context, index) => DebtTile(
-              debt: list[index],
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => DebtDetailScreen(debtId: list[index].id),
+            itemBuilder: (context, index) {
+              if (index == 0) {
+                return HubSectionHeader(
+                  title: 'Deudas Activas',
+                  actionLabel: '+ Nueva',
+                  onAction: () => add(context, ref),
+                );
+              }
+              final Debt debt = list[index - 1];
+              return _DebtCard(
+                debt: debt,
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => DebtDetailScreen(debtId: debt.id),
+                  ),
                 ),
-              ),
-            ),
+              );
+            },
           ),
         );
       },
+    );
+  }
+}
+
+/// Deuda como tarjeta de vidrio con barra de acento: `danger` si vence en una
+/// semana o ya venció, `warning` en el resto; `success` si está saldada.
+class _DebtCard extends StatelessWidget {
+  const _DebtCard({required this.debt, required this.onTap});
+
+  final Debt debt;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final KoroFinColors k = context.koroColors;
+    final DateTime? due = debt.dueDate;
+    final bool urgent = due != null && hubDaysUntil(due) <= 7;
+    final Color accent = debt.isSettled
+        ? k.success
+        : (urgent ? k.danger : k.warning);
+
+    final List<String> meta = <String>[
+      if (due != null) hubDueLabel(due),
+      if (debt.interestRate != null)
+        '${debt.interestRate!.toStringAsFixed(1)} % TNA',
+    ];
+
+    return GlassCard(
+      accentColor: accent,
+      onTap: onTap,
+      padding: const EdgeInsets.fromLTRB(
+          AppSpacing.xl, AppSpacing.lg, AppSpacing.lg, AppSpacing.lg),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(debt.name,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTextStyles.titleMedium(k.foreground)),
+                    if (meta.isNotEmpty) ...[
+                      const SizedBox(height: AppSpacing.xs),
+                      Text(meta.join(' · '),
+                          style: AppTextStyles.bodyMedium(
+                              urgent && !debt.isSettled
+                                  ? k.danger
+                                  : k.mutedForeground)),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(width: AppSpacing.md),
+              Text(AppFormatters.currency(debt.remainingAmount),
+                  style: AppTextStyles.numericData(k.foreground)),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.lg),
+          HubProgressBar(value: debt.progress, color: accent),
+          const SizedBox(height: AppSpacing.sm),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text('Pagado ${AppFormatters.currency(debt.paidAmount)}',
+                  style: AppTextStyles.labelSmall(k.mutedForeground)),
+              Text('Pendiente ${AppFormatters.currency(debt.remainingAmount)}',
+                  style: AppTextStyles.labelSmall(k.mutedForeground)),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }
@@ -103,7 +194,7 @@ class _ErrorView extends StatelessWidget {
             children: [
               Text(message, textAlign: TextAlign.center),
               const SizedBox(height: AppSpacing.lg),
-              FilledButton.tonal(
+              OutlinedButton(
                   onPressed: onRetry, child: const Text('Reintentar')),
             ],
           ),

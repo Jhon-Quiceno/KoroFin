@@ -3,6 +3,9 @@ import 'package:flutter/material.dart';
 import '../../data/formatters.dart';
 import '../../models/debt.dart';
 import '../../theme/app_spacing.dart';
+import '../../theme/app_text_styles.dart';
+import '../../theme/app_theme.dart';
+import 'hub_widgets.dart';
 
 /// Datos que el formulario devuelve. El saldo restante lo inicializa el backend
 /// con `totalAmount`; no se pide.
@@ -20,6 +23,8 @@ Future<DebtFormData?> showNewDebtSheet(BuildContext context, {Debt? initial}) {
     context: context,
     isScrollControlled: true,
     showDragHandle: true,
+    clipBehavior: Clip.antiAlias,
+    shape: hubSheetShape,
     builder: (context) => _NewDebtSheet(initial: initial),
   );
 }
@@ -79,7 +84,8 @@ class _NewDebtSheetState extends State<_NewDebtSheet> {
 
   @override
   Widget build(BuildContext context) {
-    return SafeArea(
+    return HubSheetSurface(
+      child: SafeArea(
       child: Padding(
         padding: EdgeInsets.fromLTRB(AppSpacing.lg, 0, AppSpacing.lg,
             AppSpacing.lg + MediaQuery.of(context).viewInsets.bottom),
@@ -88,7 +94,7 @@ class _NewDebtSheetState extends State<_NewDebtSheet> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(_isEdit ? 'Editar deuda' : 'Nueva deuda',
-                style: Theme.of(context).textTheme.titleLarge),
+                style: AppTextStyles.titleLarge(context.koroColors.foreground)),
             const SizedBox(height: AppSpacing.lg),
             TextField(
               controller: _name,
@@ -134,8 +140,7 @@ class _NewDebtSheetState extends State<_NewDebtSheet> {
             if (_error != null) ...[
               const SizedBox(height: AppSpacing.md),
               Text(_error!,
-                  style:
-                      TextStyle(color: Theme.of(context).colorScheme.error)),
+                  style: AppTextStyles.bodyMedium(context.koroColors.danger)),
             ],
             const SizedBox(height: AppSpacing.lg),
             ElevatedButton(
@@ -144,6 +149,7 @@ class _NewDebtSheetState extends State<_NewDebtSheet> {
             ),
           ],
         ),
+      ),
       ),
     );
   }

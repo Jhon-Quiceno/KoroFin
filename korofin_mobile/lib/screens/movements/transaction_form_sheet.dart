@@ -178,7 +178,8 @@ class _TransactionFormSheetState extends ConsumerState<_TransactionFormSheet> {
   @override
   Widget build(BuildContext context) {
     final koro = context.koroColors;
-    final Color accent = _isExpense ? koro.accent : koro.success;
+    // Gasto en rojo, ingreso en esmeralda: el monto y el botón heredan el tono.
+    final Color accent = _isExpense ? koro.danger : koro.success;
 
     return SafeArea(
       child: Padding(
@@ -197,7 +198,7 @@ class _TransactionFormSheetState extends ConsumerState<_TransactionFormSheet> {
                 widget.initial != null
                     ? (_isExpense ? 'Editar gasto' : 'Editar ingreso')
                     : (_isExpense ? 'Nuevo gasto' : 'Nuevo ingreso'),
-                style: Theme.of(context).textTheme.titleLarge,
+                style: AppTextStyles.titleLarge(koro.foreground),
               ),
               if (widget.allowTypeToggle) ...[
                 const SizedBox(height: AppSpacing.md),
@@ -251,7 +252,8 @@ class _TransactionFormSheetState extends ConsumerState<_TransactionFormSheet> {
                           color: CategoryVisuals.colorForName(_categoryName,
                               income: !_isExpense)),
                       const SizedBox(width: AppSpacing.sm),
-                      Text(_categoryName ?? 'Sin categoría'),
+                      Text(_categoryName ?? 'Sin categoría',
+                          style: AppTextStyles.bodyLarge(koro.foreground)),
                       const Spacer(),
                       IconButton(
                         tooltip: 'Sugerir con IA',
@@ -280,7 +282,8 @@ class _TransactionFormSheetState extends ConsumerState<_TransactionFormSheet> {
                     children: [
                       const Icon(Icons.calendar_today_outlined, size: 16),
                       const SizedBox(width: AppSpacing.sm),
-                      Text(AppFormatters.longDate(_date)),
+                      Text(AppFormatters.longDate(_date),
+                          style: AppTextStyles.bodyLarge(koro.foreground)),
                     ],
                   ),
                 ),
@@ -307,13 +310,15 @@ class _TransactionFormSheetState extends ConsumerState<_TransactionFormSheet> {
               ],
               if (_error != null) ...[
                 const SizedBox(height: AppSpacing.md),
-                Text(_error!,
-                    style: TextStyle(
-                        color: Theme.of(context).colorScheme.error)),
+                Text(_error!, style: AppTextStyles.bodyMedium(koro.danger)),
               ],
               const SizedBox(height: AppSpacing.lg),
               ElevatedButton(
-                style: ElevatedButton.styleFrom(backgroundColor: accent),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: accent,
+                  foregroundColor: koro.onAccent,
+                  disabledBackgroundColor: accent.withValues(alpha: 0.35),
+                ),
                 onPressed: _confirming ? null : _submit,
                 child: AnimatedSwitcher(
                   duration: const Duration(milliseconds: 180),

@@ -3,6 +3,9 @@ import 'package:flutter/material.dart';
 import '../../data/formatters.dart';
 import '../../models/recurring_payment.dart';
 import '../../theme/app_spacing.dart';
+import '../../theme/app_text_styles.dart';
+import '../../theme/app_theme.dart';
+import 'hub_widgets.dart';
 
 typedef RecurringFormData = ({
   String name,
@@ -19,6 +22,8 @@ Future<RecurringFormData?> showNewSubscriptionSheet(BuildContext context,
     context: context,
     isScrollControlled: true,
     showDragHandle: true,
+    clipBehavior: Clip.antiAlias,
+    shape: hubSheetShape,
     builder: (context) => _NewSubscriptionSheet(initial: initial),
   );
 }
@@ -71,7 +76,8 @@ class _NewSubscriptionSheetState extends State<_NewSubscriptionSheet> {
 
   @override
   Widget build(BuildContext context) {
-    return SafeArea(
+    return HubSheetSurface(
+      child: SafeArea(
       child: Padding(
         padding: EdgeInsets.fromLTRB(AppSpacing.lg, 0, AppSpacing.lg,
             AppSpacing.lg + MediaQuery.of(context).viewInsets.bottom),
@@ -80,7 +86,8 @@ class _NewSubscriptionSheetState extends State<_NewSubscriptionSheet> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(_isEdit ? 'Editar servicio' : 'Nuevo servicio o suscripción',
-                style: Theme.of(context).textTheme.titleLarge),
+                style:
+                    AppTextStyles.titleLarge(context.koroColors.foreground)),
             const SizedBox(height: AppSpacing.lg),
             TextField(
                 controller: _name,
@@ -125,14 +132,14 @@ class _NewSubscriptionSheetState extends State<_NewSubscriptionSheet> {
             if (_error != null) ...[
               const SizedBox(height: AppSpacing.md),
               Text(_error!,
-                  style: TextStyle(
-                      color: Theme.of(context).colorScheme.error)),
+                  style: AppTextStyles.bodyMedium(context.koroColors.danger)),
             ],
             const SizedBox(height: AppSpacing.lg),
             ElevatedButton(
                 onPressed: _submit, child: const Text('Guardar')),
           ],
         ),
+      ),
       ),
     );
   }

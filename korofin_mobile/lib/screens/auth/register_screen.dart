@@ -5,9 +5,11 @@ import 'package:go_router/go_router.dart';
 import '../../core/network/api_exception.dart';
 import '../../state/auth/auth_controller.dart';
 import '../../theme/app_spacing.dart';
+import '../../theme/app_text_styles.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/brand/auth_brand_layout.dart';
 import '../../widgets/brand/auth_form_fields.dart';
+import 'error_notice.dart';
 
 /// Pantalla 2 — Registro contra `POST /api/users/register`. Al crear la cuenta
 /// el backend ya devuelve la sesión, así que se entra directo al home (lo
@@ -143,9 +145,8 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                           const TextSpan(text: 'Acepto los '),
                           TextSpan(
                             text: 'términos y condiciones',
-                            style: TextStyle(
-                              color: koro.accent,
-                              fontWeight: FontWeight.w600,
+                            style: AppTextStyles.bodyMediumMedium(
+                              koro.foreground,
                             ),
                           ),
                           const TextSpan(text: ' y la política de privacidad.'),
@@ -158,10 +159,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
             ),
             if (_error != null) ...[
               const SizedBox(height: AppSpacing.md),
-              Text(
-                _error!,
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
-              ),
+              ErrorNotice(_error!),
             ],
             const SizedBox(height: AppSpacing.lg),
             AuthPrimaryButton(

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../theme/app_spacing.dart';
+import '../../theme/app_text_styles.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/nav/app_header.dart';
 import 'credit_cards_tab.dart';
@@ -72,8 +73,14 @@ class _DebtsHubScreenState extends ConsumerState<DebtsHubScreen> {
               selected: {_tab},
               onSelectionChanged: (s) => setState(() => _tab = s.first),
               style: SegmentedButton.styleFrom(
+                backgroundColor: koro.glassFill,
+                foregroundColor: koro.mutedForeground,
                 selectedBackgroundColor: koro.accent,
-                selectedForegroundColor: Colors.white,
+                selectedForegroundColor: koro.onAccent,
+                side: BorderSide(color: koro.borderStrong),
+                shape: const StadiumBorder(),
+                minimumSize: const Size(0, 48),
+                textStyle: AppTextStyles.labelMedium(koro.foreground),
               ),
             ),
           ),

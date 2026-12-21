@@ -12,7 +12,8 @@ import '../../state/preferences/preferences_controller.dart';
 import '../../theme/app_spacing.dart';
 import '../../theme/app_text_styles.dart';
 import '../../theme/app_theme.dart';
-import '../../widgets/cards/section_card.dart';
+import '../../widgets/cards/glass_card.dart';
+import '../auth/error_notice.dart';
 
 /// Pantalla 15 — Configuración/Perfil: perfil editable, cambio de contraseña,
 /// preferencias de notificación, tema/moneda/idioma y cerrar sesión.
@@ -90,10 +91,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       body: ListView(
         padding: const EdgeInsets.all(AppSpacing.lg),
         children: [
-          SectionCard(
-            child: InkWell(
-              onTap: _editProfile,
-              child: Row(
+          GlassCard(
+            onTap: _editProfile,
+            child: Row(
                 children: [
                   CircleAvatar(
                     radius: 28,
@@ -102,10 +102,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       (user?.name.trim().isNotEmpty ?? false)
                           ? user!.name.trim()[0].toUpperCase()
                           : '?',
-                      style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 22,
-                          fontWeight: FontWeight.w700),
+                      style: AppTextStyles.titleLarge(koro.onAccent),
                     ),
                   ),
                   const SizedBox(width: AppSpacing.lg),
@@ -114,19 +111,20 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(user?.name ?? '—',
-                            style: Theme.of(context).textTheme.titleLarge),
+                            style: AppTextStyles.titleLarge(koro.foreground)),
                         Text(user?.email ?? '',
-                            style: Theme.of(context).textTheme.bodyMedium),
+                            style:
+                                AppTextStyles.bodyMedium(koro.mutedForeground)),
                       ],
                     ),
                   ),
-                  const Icon(Icons.edit_outlined, size: 18),
+                  Icon(Icons.edit_outlined,
+                      size: 18, color: koro.mutedForeground),
                 ],
               ),
-            ),
           ),
           const SizedBox(height: AppSpacing.lg),
-          SectionCard(
+          _SettingsSection(
             title: 'Cuenta',
             child: _SettingsTile(
               icon: Icons.lock_outline,
@@ -135,17 +133,17 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             ),
           ),
           const SizedBox(height: AppSpacing.lg),
-          const SectionCard(
+          const _SettingsSection(
             title: 'Seguridad',
             child: _SecuritySection(),
           ),
           const SizedBox(height: AppSpacing.lg),
-          const SectionCard(
+          const _SettingsSection(
             title: 'Notificaciones',
             child: _NotificationPreferencesSection(),
           ),
           const SizedBox(height: AppSpacing.lg),
-          SectionCard(
+          _SettingsSection(
             title: 'Captura automática',
             child: _SettingsTile(
               icon: Icons.sync_alt_outlined,
@@ -154,7 +152,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             ),
           ),
           const SizedBox(height: AppSpacing.lg),
-          const SectionCard(
+          const _SettingsSection(
             title: 'Preferencias',
             child: _PreferencesSection(),
           ),
@@ -170,7 +168,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 : Icon(Icons.logout, color: koro.accent),
             label: Text('Cerrar sesión',
                 style: AppTextStyles.bodyMediumMedium(koro.accent)),
-            style: OutlinedButton.styleFrom(side: BorderSide(color: koro.accent)),
+            style: OutlinedButton.styleFrom(
+              side: BorderSide(color: koro.borderStrong),
+            ),
           ),
         ],
       ),
@@ -192,30 +192,16 @@ class _PreferencesSection extends ConsumerWidget {
         padding: EdgeInsets.all(AppSpacing.md),
         child: Center(child: CircularProgressIndicator()),
       ),
-      error: (_, _) => const Text('No se pudieron cargar las preferencias.'),
+      error: (_, _) => const ErrorNotice('No se pudieron cargar las preferencias.'),
       data: (p) => Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('Tema'),
+          Text('TEMA', style: AppTextStyles.caption(
+              context.koroColors.mutedForeground)),
           const SizedBox(height: AppSpacing.sm),
-          SegmentedButton<ThemePreference>(
-            showSelectedIcon: false,
-            segments: const [
-              ButtonSegment(
-                  value: ThemePreference.light,
-                  icon: Icon(Icons.light_mode_outlined),
-                  label: Text('Claro')),
-              ButtonSegment(
-                  value: ThemePreference.dark,
-                  icon: Icon(Icons.dark_mode_outlined),
-                  label: Text('Oscuro')),
-              ButtonSegment(
-                  value: ThemePreference.system,
-                  icon: Icon(Icons.settings_suggest_outlined),
-                  label: Text('Sistema')),
-            ],
-            selected: {p.theme},
-            onSelectionChanged: (s) => notifier.setTheme(s.first),
+          _ThemeSelector(
+            selected: p.theme,
+            onChanged: notifier.setTheme,
           ),
           const SizedBox(height: AppSpacing.lg),
           _Dropdown<AppLanguage>(
@@ -224,6 +210,100 @@ class _PreferencesSection extends ConsumerWidget {
             items: {for (final l in AppLanguage.values) l: l.label},
             onChanged: notifier.setLanguage,
           ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Selector de tema claro/oscuro/sistema: tres píldoras en una pista, la
+/// seleccionada en `accent`/`onAccent`.
+class _ThemeSelector extends StatelessWidget {
+  const _ThemeSelector({required this.selected, required this.onChanged});
+
+  final ThemePreference selected;
+  final ValueChanged<ThemePreference> onChanged;
+
+  static const List<(ThemePreference, IconData, String)> _options = [
+    (ThemePreference.light, Icons.light_mode_outlined, 'Claro'),
+    (ThemePreference.dark, Icons.dark_mode_outlined, 'Oscuro'),
+    (ThemePreference.system, Icons.settings_suggest_outlined, 'Sistema'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final koro = context.koroColors;
+    return Container(
+      padding: const EdgeInsets.all(AppSpacing.xs),
+      decoration: BoxDecoration(
+        color: koro.surfaceElevated,
+        borderRadius: BorderRadius.circular(AppRadii.pill),
+        border: Border.all(color: koro.border),
+      ),
+      child: Row(
+        children: [
+          for (final (value, icon, label) in _options)
+            Expanded(
+              child: Material(
+                color: value == selected ? koro.accent : Colors.transparent,
+                borderRadius: BorderRadius.circular(AppRadii.pill),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(AppRadii.pill),
+                  onTap: () => onChanged(value),
+                  child: Container(
+                    constraints: const BoxConstraints(minHeight: 44),
+                    padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
+                    alignment: Alignment.center,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(icon,
+                            size: 16,
+                            color: value == selected
+                                ? koro.onAccent
+                                : koro.mutedForeground),
+                        const SizedBox(width: AppSpacing.xs),
+                        Flexible(
+                          child: Text(
+                            label,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTextStyles.labelMedium(
+                              value == selected
+                                  ? koro.onAccent
+                                  : koro.mutedForeground,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Sección de ajustes: tarjeta de vidrio con título en mayúsculas pequeñas.
+class _SettingsSection extends StatelessWidget {
+  const _SettingsSection({required this.title, required this.child});
+
+  final String title;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final koro = context.koroColors;
+    return GlassCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(title.toUpperCase(),
+              style: AppTextStyles.caption(koro.mutedForeground)),
+          const SizedBox(height: AppSpacing.md),
+          child,
         ],
       ),
     );
@@ -272,7 +352,7 @@ class _NotificationPreferencesSection extends ConsumerWidget {
         padding: EdgeInsets.all(AppSpacing.md),
         child: Center(child: CircularProgressIndicator()),
       ),
-      error: (_, _) => const Text('No se pudieron cargar las preferencias.'),
+      error: (_, _) => const ErrorNotice('No se pudieron cargar las preferencias.'),
       data: (p) {
         void save(NotificationPreferences next) =>
             ref.read(notificationPreferencesProvider.notifier).save(next);
@@ -419,9 +499,7 @@ class _EditProfileSheetState extends State<_EditProfileSheet> {
                     const InputDecoration(labelText: 'Correo electrónico')),
             if (_error != null) ...[
               const SizedBox(height: AppSpacing.md),
-              Text(_error!,
-                  style: TextStyle(
-                      color: Theme.of(context).colorScheme.error)),
+              ErrorNotice(_error!),
             ],
             const SizedBox(height: AppSpacing.lg),
             ElevatedButton(
@@ -487,9 +565,7 @@ class _ChangePasswordSheetState extends State<_ChangePasswordSheet> {
                     const InputDecoration(labelText: 'Nueva contraseña')),
             if (_error != null) ...[
               const SizedBox(height: AppSpacing.md),
-              Text(_error!,
-                  style: TextStyle(
-                      color: Theme.of(context).colorScheme.error)),
+              ErrorNotice(_error!),
             ],
             const SizedBox(height: AppSpacing.lg),
             ElevatedButton(

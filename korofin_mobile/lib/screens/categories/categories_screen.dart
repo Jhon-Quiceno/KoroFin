@@ -8,6 +8,7 @@ import '../../state/categories/categories_controller.dart';
 import '../../theme/app_spacing.dart';
 import '../../theme/app_text_styles.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/cards/glass_card.dart';
 import '../../widgets/common/empty_state.dart';
 import 'category_form_sheet.dart';
 
@@ -171,16 +172,10 @@ class _CategoryTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final koro = context.koroColors;
     final Color color = CategoryVisuals.colorFor(category);
-    return InkWell(
-      borderRadius: BorderRadius.circular(AppRadii.lg),
-      onTap: onTap,
+    return GestureDetector(
       onLongPress: onLongPress,
-      child: Container(
-        decoration: BoxDecoration(
-          color: koro.surface,
-          border: Border.all(color: koro.border),
-          borderRadius: BorderRadius.circular(AppRadii.lg),
-        ),
+      child: GlassCard(
+        onTap: onTap,
         padding: const EdgeInsets.all(AppSpacing.sm),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,

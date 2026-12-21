@@ -8,6 +8,7 @@ import '../../theme/app_spacing.dart';
 import '../../widgets/common/empty_state.dart';
 import '../../widgets/list_items/credit_card_tile.dart';
 import 'credit_card_detail_screen.dart';
+import 'hub_widgets.dart';
 import 'new_card_sheet.dart';
 
 /// Sub-tab "Tarjetas de crédito" del hub de Deudas (pantalla 9), contra
@@ -71,18 +72,28 @@ class CreditCardsTab extends ConsumerWidget {
           onRefresh: () => ref.read(cardsProvider.notifier).refresh(),
           child: ListView.separated(
             padding: const EdgeInsets.fromLTRB(
-                AppSpacing.lg, AppSpacing.lg, AppSpacing.lg, 96),
-            itemCount: list.length,
+                AppSpacing.lg, AppSpacing.sm, AppSpacing.lg, 96),
+            // +1 por el encabezado "Tarjetas de crédito".
+            itemCount: list.length + 1,
             separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.md),
-            itemBuilder: (context, index) => CreditCardTile(
-              card: list[index],
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) =>
-                      CreditCardDetailScreen(cardId: list[index].id),
+            itemBuilder: (context, index) {
+              if (index == 0) {
+                return HubSectionHeader(
+                  title: 'Tarjetas de crédito',
+                  actionLabel: '+ Nueva',
+                  onAction: () => add(context, ref),
+                );
+              }
+              final CreditCard card = list[index - 1];
+              return CreditCardTile(
+                card: card,
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => CreditCardDetailScreen(cardId: card.id),
+                  ),
                 ),
-              ),
-            ),
+              );
+            },
           ),
         );
       },
@@ -102,7 +113,7 @@ class _ErrorView extends StatelessWidget {
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             Text(message, textAlign: TextAlign.center),
             const SizedBox(height: AppSpacing.lg),
-            FilledButton.tonal(
+            OutlinedButton(
                 onPressed: onRetry, child: const Text('Reintentar')),
           ]),
         ),

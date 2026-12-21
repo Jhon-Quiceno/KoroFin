@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/network/api_exception.dart';
 import '../../models/notification.dart';
 import '../../state/notifications/notifications_controller.dart';
+import '../../theme/app_spacing.dart';
 import '../../widgets/common/empty_state.dart';
 import '../../widgets/list_items/notification_tile.dart';
 
@@ -102,7 +103,9 @@ class _List extends StatelessWidget {
       onRefresh: onRefresh,
       child: ListView.separated(
         itemCount: items.length,
-        separatorBuilder: (_, _) => const Divider(height: 1),
+        padding: const EdgeInsets.fromLTRB(
+            AppSpacing.lg, AppSpacing.lg, AppSpacing.lg, AppSpacing.section),
+        separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.sm),
         itemBuilder: (context, index) => NotificationTile(
           notification: items[index],
           onRead: () => onRead(items[index].id),

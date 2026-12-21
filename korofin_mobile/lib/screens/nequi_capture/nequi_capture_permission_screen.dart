@@ -6,6 +6,7 @@ import '../../theme/app_spacing.dart';
 import '../../theme/app_text_styles.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/common/app_badge.dart';
+import '../../widgets/cards/glass_card.dart';
 import '../../widgets/common/empty_state.dart';
 
 /// Pantalla de permisos de captura automática de pagos (Nequi). No hay un
@@ -142,10 +143,11 @@ class _RestrictedSettingsHelp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final koro = context.koroColors;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.lg),
-        child: Column(
+    return GlassCard(
+      accentColor: koro.warning,
+      padding: const EdgeInsets.fromLTRB(
+          AppSpacing.xxl, AppSpacing.lg, AppSpacing.lg, AppSpacing.lg),
+      child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text('¿El interruptor aparece bloqueado?', style: AppTextStyles.titleMedium(koro.foreground)),
@@ -169,7 +171,6 @@ class _RestrictedSettingsHelp extends StatelessWidget {
               label: const Text('Abrir información de la app'),
             ),
           ],
-        ),
       ),
     );
   }
