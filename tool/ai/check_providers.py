@@ -217,6 +217,21 @@ def cargar_imagen_data_uri(ruta):
     return "data:%s;base64,%s" % (tipo, base64.b64encode(crudo).decode("ascii"))
 
 
+def diagnosticar_clave(clave, prefijo_esperado=None):
+    """Describe la forma de una clave SIN revelarla: longitud y rarezas tipicas de un
+    copiado mal hecho (espacios, comillas, saltos de linea, puntos suspensivos)."""
+    problemas = []
+    if clave != clave.strip():
+        problemas.append("tiene espacios o saltos de linea en los extremos")
+    if any(c in clave for c in "\"'` "):
+        problemas.append("contiene comillas o espacios")
+    if "..." in clave or "…" in clave:
+        problemas.append("parece TRUNCADA (tiene puntos suspensivos)")
+    if prefijo_esperado and not clave.strip().startswith(prefijo_esperado):
+        problemas.append("no empieza por %r" % prefijo_esperado)
+    return "longitud=%d; %s" % (len(clave), "; ".join(problemas) if problemas else "formato sin rarezas")
+
+
 def armar_peticion_chat(proveedor, vision=False):
     """Arma (url, cabeceras, cuerpo) igual que AiChatClient.complete con un mensaje minimo."""
     modelo = proveedor["modelo_vision"] if vision else proveedor["modelo"]
@@ -387,6 +402,8 @@ def comprobar_proveedor(proveedor, timeout):
             fila["recomendacion"] = "ninguna"
         elif r["codigo"] == "auth":
             fila["recomendacion"] = "revisar %s_API_KEY" % proveedor["nombre"].upper()
+            prefijos = {"opencode": "oc_sk_", "openrouter": "sk-or-", "groq": "gsk_", "nvidia": "nvapi-"}
+            fila["diagnostico"] = diagnosticar_clave(proveedor["api_key"], prefijos.get(proveedor["nombre"]))
         elif r["codigo"] == "cuota":
             fila["recomendacion"] = "esperar o usar otro proveedor"
         elif r["codigo"] in ("caido", "timeout", "red"):
@@ -502,6 +519,9 @@ def main(argv=None):
         print(json.dumps({"filas": filas, "resumen": resumen}, ensure_ascii=False, indent=2))
     else:
         imprimir_tabla(filas)
+        for f in filas:
+            if f.get("diagnostico"):
+                print("  [%s] clave: %s" % (f["proveedor"], f["diagnostico"]))
         for f in filas:
             if f.get("respuesta"):
                 print("  [%s/vision] leyo: %s" % (f["proveedor"], f["respuesta"]))
