@@ -33,7 +33,7 @@ CATALOGO = {
                "meta/llama-3.2-11b-vision-instruct", "meta/llama-3.2-11b-vision-instruct"),
     "gemini": ("https://generativelanguage.googleapis.com/v1beta/openai",
                "gemini-3.5-flash", "gemini-3.5-flash"),
-    "opencode": ("https://opencode.ai/zen/v1", "deepseek-v4-flash-free", None),
+    "opencode": ("https://opencode.ai/inference/openai/v1", "deepseek-v4.1-flash-free", None),
     "openrouter": ("https://openrouter.ai/api/v1",
                    "nvidia/nemotron-3-nano-30b-a3b", "inclusionai/ling-3.0-flash-vl"),
     "groq": ("https://api.groq.com/openai/v1", "openai/gpt-oss-120b", None),
@@ -183,16 +183,52 @@ def prioridad_efectiva(entorno, tarea=None):
     return _parsear_orden(entorno.get("AI_PROVIDER_PRIORITY", "")) or list(PRIORIDAD_POR_DEFECTO)
 
 
+# Imagen real opcional para la prueba de vision (--imagen). Sin ella se usa un PNG minimo.
+IMAGEN_REAL = {"uri": None}
+PROMPT_RECIBO = ("Lee este recibo y responde en una sola linea con el comercio y el total, "
+                 "con este formato: comercio=<...>; total=<...>")
+
+
+def cargar_imagen_data_uri(ruta):
+    """Lee una imagen y la devuelve como data URI. PNG/JPEG/WEBP pasan tal cual; otros
+    formatos (p. ej. AVIF) se convierten a JPEG con Pillow, que es opcional."""
+    base = Path(__file__).resolve().parents[2]
+    candidata = Path(ruta)
+    ruta = (candidata if candidata.is_absolute() else base / candidata).resolve()
+    # Solo se leen imagenes dentro del repositorio: evita que una ruta arbitraria
+    # (../../..) lea cualquier archivo del equipo.
+    if not ruta.is_relative_to(base):
+        raise SystemExit("La imagen debe estar dentro del repositorio (%s)." % base)
+    if not ruta.is_file():
+        raise SystemExit("No existe la imagen: %s" % ruta)
+    crudo = ruta.read_bytes()
+    tipos = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp"}
+    tipo = tipos.get(ruta.suffix.lower())
+    if tipo is None:
+        try:
+            from io import BytesIO
+            from PIL import Image
+        except ImportError:
+            raise SystemExit("Para usar %s hace falta Pillow (pip install pillow) o una imagen PNG/JPEG."
+                             % ruta.suffix)
+        buf = BytesIO()
+        Image.open(ruta).convert("RGB").save(buf, "JPEG", quality=90)
+        crudo, tipo = buf.getvalue(), "image/jpeg"
+    return "data:%s;base64,%s" % (tipo, base64.b64encode(crudo).decode("ascii"))
+
+
 def armar_peticion_chat(proveedor, vision=False):
     """Arma (url, cabeceras, cuerpo) igual que AiChatClient.complete con un mensaje minimo."""
     modelo = proveedor["modelo_vision"] if vision else proveedor["modelo"]
+    real = bool(vision and IMAGEN_REAL["uri"])
     if vision:
-        contenido = [{"type": "text", "text": PROMPT_VISION},
-                     {"type": "image_url", "image_url": {"url": pixel_png_data_uri()}}]
+        contenido = [{"type": "text", "text": PROMPT_RECIBO if real else PROMPT_VISION},
+                     {"type": "image_url",
+                      "image_url": {"url": IMAGEN_REAL["uri"] if real else pixel_png_data_uri()}}]
     else:
         contenido = PROMPT_CHAT
     cuerpo = {"model": modelo, "messages": [{"role": "user", "content": contenido}],
-              "stream": False, "max_tokens": 16}
+              "stream": False, "max_tokens": 120 if real else 16}
     if proveedor["nombre"] == "nvidia":
         cuerpo["chat_template_kwargs"] = {"thinking": False}
     cabeceras = {"Authorization": "Bearer " + proveedor["api_key"],
@@ -311,7 +347,15 @@ def probar(proveedor, vision, timeout):
         except (ValueError, AttributeError):
             codigo, etiqueta = "otro", "200 con cuerpo no JSON"
     detalle = "" if codigo == "ok" else sanitizar(texto, [proveedor["api_key"]])
-    return {"codigo": codigo, "estado": etiqueta, "latencia_ms": int(seg * 1000), "detalle": detalle}
+    respuesta = ""
+    if codigo == "ok" and vision and IMAGEN_REAL["uri"]:
+        try:
+            msg = json.loads(texto)["choices"][0]["message"]
+            respuesta = sanitizar(" ".join(str(msg.get("content") or "").split()), [proveedor["api_key"]])[:160]
+        except (ValueError, KeyError, IndexError, TypeError, AttributeError):
+            respuesta = ""
+    return {"codigo": codigo, "estado": etiqueta, "latencia_ms": int(seg * 1000), "detalle": detalle,
+            "respuesta": respuesta}
 
 
 def listar_modelos(proveedor, timeout):
@@ -420,7 +464,12 @@ def main(argv=None):
     ap.add_argument("--timeout", type=int, default=30, metavar="N",
                     help="segundos de espera por llamada (por defecto 30)")
     ap.add_argument("--json", action="store_true", help="salida en JSON en vez de tabla")
+    ap.add_argument("--imagen", metavar="RUTA",
+                    help="foto de un recibo para la prueba de vision (PNG/JPEG/WEBP/AVIF); "
+                         "muestra lo que lee cada modelo")
     args = ap.parse_args(argv)
+    if args.imagen:
+        IMAGEN_REAL["uri"] = cargar_imagen_data_uri(args.imagen)
 
     raiz = Path(__file__).resolve().parents[2]
     entorno = cargar_entorno([raiz / "korofin-backend" / ".env", raiz / ".env"])
@@ -453,6 +502,9 @@ def main(argv=None):
         print(json.dumps({"filas": filas, "resumen": resumen}, ensure_ascii=False, indent=2))
     else:
         imprimir_tabla(filas)
+        for f in filas:
+            if f.get("respuesta"):
+                print("  [%s/vision] leyo: %s" % (f["proveedor"], f["respuesta"]))
         imprimir_resumen(resumen, True)
     return 0 if resumen["sirven_chat"] else 1
 
