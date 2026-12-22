@@ -22,11 +22,12 @@ public enum SupportedAiProvider {
     // es multimodal: el mismo modelo sirve para texto y para imagen, por eso el 3er argumento
     // repite el 2do.
     GEMINI("https://generativelanguage.googleapis.com/v1beta/openai", "gemini-3.5-flash", "gemini-3.5-flash"),
-    // El catálogo de OpenCode no publica ningún modelo gratuito utilizable: el anterior default
-    // "deepseek-v4-flash-free" responde "Model is unavailable" y el resto exige un método de pago
-    // en el workspace. Se deja el que su documentación lista como gratuito para que la entrada no
-    // quede sin default, pero este proveedor no va a responder sin una cuenta con pago habilitado.
-    OPENCODE("https://opencode.ai/zen/v1", "deepseek-v4-flash-free", null),
+    // Las claves de la consola de OpenCode ("oc_sk_...") valen en /inference/openai/v1, el endpoint
+    // OpenAI-compatible que documentan hoy; el /zen/v1 anterior responde 401 "Invalid credential".
+    // El default es uno de sus modelos gratuitos vigentes ("deepseek-v4-flash-free", el anterior, ya
+    // no figura en su catálogo). Sin modelo de visión configurado en las propiedades, no se usa para
+    // imágenes.
+    OPENCODE("https://opencode.ai/inference/openai/v1", "deepseek-v4.1-flash-free", null),
     // El sufijo ":free" dejó de existir en OpenRouter y devuelve 404; el mismo slug sin sufijo sí
     // responde. El de visión se cambia porque el nemotron-nano-12b-v2-vl que usaba antes fue dado
     // de baja junto con la variante de NVIDIA.

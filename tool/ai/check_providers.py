@@ -33,7 +33,7 @@ CATALOGO = {
                "meta/llama-3.2-11b-vision-instruct", "meta/llama-3.2-11b-vision-instruct"),
     "gemini": ("https://generativelanguage.googleapis.com/v1beta/openai",
                "gemini-3.5-flash", "gemini-3.5-flash"),
-    "opencode": ("https://opencode.ai/zen/v1", "deepseek-v4-flash-free", None),
+    "opencode": ("https://opencode.ai/inference/openai/v1", "deepseek-v4.1-flash-free", None),
     "openrouter": ("https://openrouter.ai/api/v1",
                    "nvidia/nemotron-3-nano-30b-a3b", "inclusionai/ling-3.0-flash-vl"),
     "groq": ("https://api.groq.com/openai/v1", "openai/gpt-oss-120b", None),
