@@ -186,4 +186,36 @@ void main() {
     final reopened = openStore();
     expect((await reopened.pendingFor(1)).single.needsConfirmation, isTrue);
   });
+
+  group('limpieza entre usuarios', () {
+    Future<void> enqueueFor(SqfliteOfflineQueueStore store, int userId) =>
+        store.enqueue(
+          userId: userId,
+          type: MovementType.expense,
+          draft: draftOf(),
+          createdAt: DateTime(2026, 9, 1),
+        );
+
+    test('clearAll vacía la cola de todos los usuarios', () async {
+      final store = openStore();
+      await enqueueFor(store, 1);
+      await enqueueFor(store, 2);
+
+      await store.clearAll();
+
+      expect(await store.pendingFor(1), isEmpty);
+      expect(await store.pendingFor(2), isEmpty);
+    });
+
+    test('clearExceptUser borra lo ajeno y conserva lo del usuario', () async {
+      final store = openStore();
+      await enqueueFor(store, 1);
+      await enqueueFor(store, 2);
+
+      await store.clearExceptUser(1);
+
+      expect(await store.pendingFor(1), hasLength(1));
+      expect(await store.pendingFor(2), isEmpty);
+    });
+  });
 }
