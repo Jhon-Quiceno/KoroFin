@@ -11,7 +11,7 @@ class AiProviderPricingTest {
 
     @Test
     void estimateCostShouldReturnZeroForOpenCodesFreeDefaultModel() {
-        BigDecimal cost = pricing.estimateCost("opencode", "deepseek-v4-flash-free", 1000);
+        BigDecimal cost = pricing.estimateCost("opencode", "deepseek-v4.1-flash-free", 1000);
 
         Assertions.assertEquals(0, BigDecimal.ZERO.compareTo(cost));
     }

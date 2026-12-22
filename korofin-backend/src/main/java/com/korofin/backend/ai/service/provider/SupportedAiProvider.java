@@ -13,20 +13,21 @@ import java.util.Optional;
  */
 public enum SupportedAiProvider {
 
-    // "meta/llama-3.2-11b-vision-instruct" es multimodal y sirve para texto y para imagen, por eso
-    // el 3er argumento repite el 2do. Reemplaza a "meta/llama-3.1-70b-instruct" y a
-    // "nvidia/nemotron-nano-12b-v2-vl", que NVIDIA dio de baja el 2026-08-26: pedirlos hoy
+    // Ambos son "Free Endpoint" de NVIDIA: "nvidia/nemotron-3-ultra-550b-a55b" para texto y
+    // "nvidia/nemotron-3.5-super-vl-120b-a12b" (multimodal) para imagen. Reemplazan a
+    // "meta/llama-3.2-11b-vision-instruct", que NVIDIA dio de baja el 2026-11-05: pedirlo hoy
     // devuelve HTTP 410 Gone.
-    NVIDIA("https://integrate.api.nvidia.com/v1", "meta/llama-3.2-11b-vision-instruct", "meta/llama-3.2-11b-vision-instruct"),
+    NVIDIA("https://integrate.api.nvidia.com/v1", "nvidia/nemotron-3-ultra-550b-a55b", "nvidia/nemotron-3.5-super-vl-120b-a12b"),
     // Endpoint OpenAI-compatible oficial de Gemini (no la API nativa de Google). "gemini-3.5-flash"
     // es multimodal: el mismo modelo sirve para texto y para imagen, por eso el 3er argumento
     // repite el 2do.
     GEMINI("https://generativelanguage.googleapis.com/v1beta/openai", "gemini-3.5-flash", "gemini-3.5-flash"),
-    // El catálogo de OpenCode no publica ningún modelo gratuito utilizable: el anterior default
-    // "deepseek-v4-flash-free" responde "Model is unavailable" y el resto exige un método de pago
-    // en el workspace. Se deja el que su documentación lista como gratuito para que la entrada no
-    // quede sin default, pero este proveedor no va a responder sin una cuenta con pago habilitado.
-    OPENCODE("https://opencode.ai/zen/v1", "deepseek-v4-flash-free", null),
+    // Las claves de la consola de OpenCode ("oc_sk_...") valen en /inference/openai/v1, el endpoint
+    // OpenAI-compatible que documentan hoy; el /zen/v1 anterior responde 401 "Invalid credential".
+    // El default es uno de sus modelos gratuitos vigentes ("deepseek-v4-flash-free", el anterior, ya
+    // no figura en su catálogo). Sin modelo de visión configurado en las propiedades, no se usa para
+    // imágenes.
+    OPENCODE("https://opencode.ai/inference/openai/v1", "deepseek-v4.1-flash-free", null),
     // El sufijo ":free" dejó de existir en OpenRouter y devuelve 404; el mismo slug sin sufijo sí
     // responde. El de visión se cambia porque el nemotron-nano-12b-v2-vl que usaba antes fue dado
     // de baja junto con la variante de NVIDIA.
