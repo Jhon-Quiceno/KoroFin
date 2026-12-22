@@ -18,6 +18,11 @@ class _FakeNequiGateway implements NequiNotificationGateway {
   /// Lo que sigue en la bandeja del sistema.
   List<NequiRawNotification> active = <NequiRawNotification>[];
 
+  bool listenerGranted = true;
+  bool overlayGranted = false;
+  bool batteryIgnored = false;
+  final List<String> opened = <String>[];
+
   @override
   Stream<NequiRawNotification> get notifications => controller.stream;
 
@@ -25,60 +30,55 @@ class _FakeNequiGateway implements NequiNotificationGateway {
   Future<List<NequiRawNotification>> activeNotifications() async => active;
 
   @override
-  Future<bool> isPermissionGranted() async => true;
+  Future<bool> isPermissionGranted() async => listenerGranted;
 
   @override
-  Future<bool> requestPermission() async => true;
+  Future<bool> requestPermission() async {
+    opened.add('listener');
+    return listenerGranted;
+  }
 
   @override
-  Future<void> openAppDetails() async {}
-}
+  Future<void> openAppDetails() async => opened.add('appDetails');
 
-class _ShownNotification {
-  _ShownNotification(this.id, this.title, this.body, this.payload);
-  final int id;
-  final String title;
-  final String body;
-  final String payload;
+  @override
+  Future<bool> isOverlayPermissionGranted() async => overlayGranted;
+
+  @override
+  Future<void> openOverlaySettings() async => opened.add('overlay');
+
+  @override
+  Future<bool> isBatteryOptimizationIgnored() async => batteryIgnored;
+
+  @override
+  Future<void> openBatterySettings() async => opened.add('battery');
 }
 
 class _FakeLocalNotifications implements LocalNotificationsGateway {
-  final List<_ShownNotification> shown = <_ShownNotification>[];
-  void Function(String? payload)? onTap;
-  String? launchPayload;
+  int permissionRequests = 0;
 
   @override
-  Future<void> initialize({
-    required void Function(String? payload) onNotificationTap,
-  }) async =>
-      onTap = onNotificationTap;
+  Future<void> initialize() async {}
 
   @override
-  Future<String?> consumeLaunchPayload() async => launchPayload;
-
-  @override
-  Future<void> showActionableNotification({
-    required int id,
-    required String title,
-    required String body,
-    required String payload,
-  }) async =>
-      shown.add(_ShownNotification(id, title, body, payload));
-
-  @override
-  Future<bool?> requestPermission() async => true;
+  Future<bool?> requestPermission() async {
+    permissionRequests++;
+    return true;
+  }
 }
 
 NequiRawNotification _income({
   int id = 1,
   String amount = '1000',
   bool removed = false,
+  DateTime? postTime,
 }) =>
     NequiRawNotification(
       id: id,
       packageName: 'com.nequi.MobileApp',
       title: 'Envío',
       content: 'ANUAR MARRIAGA te envió $amount, ¡lo mejor!',
+      postTime: postTime,
       removed: removed,
     );
 
@@ -130,7 +130,7 @@ class _Harness {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test('con la app abierta, un ingreso de Nequi abre el formulario sin aviso propio',
+  test('un ingreso de Nequi deja el movimiento pendiente para abrir el formulario',
       () async {
     final h = _Harness();
     await h.start();
@@ -139,53 +139,36 @@ void main() {
 
     expect(h.pending?.type, MovementType.income);
     expect(h.pending?.amount, 1000);
-    expect(h.local.shown, isEmpty);
+    expect(h.pending?.description, 'Anuar Marriaga');
   });
 
   test(
-      'con la app en segundo plano, muestra el aviso propio y no abre el '
-      'formulario hasta que el usuario lo acepte', () async {
+      'con la app en segundo plano el movimiento también queda pendiente: el '
+      'aviso/ventana lo muestra el listener nativo, no Dart', () async {
     final h = _Harness();
     await h.start();
     h.toBackground();
 
     await h.emit(_income());
 
-    expect(h.pending, isNull);
-    expect(h.local.shown, hasLength(1));
-    expect(h.local.shown.single.title, '¿Registrar este ingreso?');
-    expect(h.local.shown.single.body, contains('1.000'));
+    expect(h.pending?.amount, 1000);
   });
 
-  test('aceptar el aviso propio abre el formulario con el movimiento detectado',
-      () async {
+  test('la fecha del movimiento es la hora en que llegó la notificación', () async {
     final h = _Harness();
     await h.start();
-    h.toBackground();
-    await h.emit(_income(amount: '25.000'));
+    final DateTime posted = DateTime(2026, 12, 20, 18, 30);
 
-    h.local.onTap!(h.local.shown.single.payload);
+    await h.emit(_income(postTime: posted));
 
-    expect(h.pending?.type, MovementType.income);
-    expect(h.pending?.amount, 25000);
+    expect(h.pending?.toMovement().date, posted);
   });
 
-  test('si la app se abrió desde el aviso propio, abre el formulario al arrancar',
-      () async {
-    final local = _FakeLocalNotifications()
-      ..launchPayload = const PendingNequiMatch(
-        type: MovementType.expense,
-        amount: 5000,
-        description: 'Tienda',
-        key: 'k1',
-      ).encode();
-    final h = _Harness(local: local);
-
+  test('pide el permiso de notificaciones al arrancar', () async {
+    final h = _Harness();
     await h.start();
 
-    expect(h.pending?.type, MovementType.expense);
-    expect(h.pending?.amount, 5000);
-    expect(h.pending?.description, 'Tienda');
+    expect(h.local.permissionRequests, 1);
   });
 
   test('la misma notificación de Nequi se ofrece una sola vez', () async {
@@ -199,6 +182,40 @@ void main() {
     expect(h.pending, isNull);
   });
 
+  test(
+      'dos notificaciones distintas del mismo pago (mismo tipo, monto y '
+      'contraparte, en pocos minutos) se ofrecen una sola vez', () async {
+    final h = _Harness();
+    await h.start();
+    final DateTime now = DateTime(2026, 12, 20, 10);
+
+    await h.emit(_income(id: 1, amount: '25.000', postTime: now));
+    h.notifier.dismiss();
+    await h.emit(_income(
+      id: 2,
+      amount: '25.000',
+      postTime: now.add(const Duration(seconds: 40)),
+    ));
+
+    expect(h.pending, isNull);
+  });
+
+  test('el mismo monto bastante después sí es otro movimiento', () async {
+    final h = _Harness();
+    await h.start();
+    final DateTime now = DateTime(2026, 12, 20, 10);
+
+    await h.emit(_income(id: 1, amount: '25.000', postTime: now));
+    h.notifier.dismiss();
+    await h.emit(_income(
+      id: 2,
+      amount: '25.000',
+      postTime: now.add(const Duration(hours: 3)),
+    ));
+
+    expect(h.pending?.amount, 25000);
+  });
+
   test('descartar la notificación de Nequi de la bandeja no la ofrece de nuevo',
       () async {
     final h = _Harness();
@@ -207,7 +224,6 @@ void main() {
     await h.emit(_income(removed: true));
 
     expect(h.pending, isNull);
-    expect(h.local.shown, isEmpty);
   });
 
   test(
@@ -220,7 +236,6 @@ void main() {
     await h.start();
 
     expect(h.pending?.amount, 8000);
-    expect(h.local.shown, isEmpty);
   });
 
   test('no vuelve a ofrecer en otro arranque una notificación ya ofrecida',
@@ -296,12 +311,9 @@ void main() {
     expect(h.pending, isNull);
   });
 
-  test(
-      'un envío propio sin monto se ofrece como gasto y el aviso pide completar '
-      'el monto', () async {
+  test('un envío propio sin monto se ofrece como gasto con monto 0', () async {
     final h = _Harness();
     await h.start();
-    h.toBackground();
 
     await h.emit(const NequiRawNotification(
       id: 5,
@@ -310,10 +322,47 @@ void main() {
       content: 'Envío exitoso, la plata ya está en el Nequi destino.',
     ));
 
-    expect(h.local.shown.single.title, '¿Registrar este gasto?');
-    expect(h.local.shown.single.body, 'Nequi · Envío exitoso · falta el monto');
-    h.local.onTap!(h.local.shown.single.payload);
     expect(h.pending?.type, MovementType.expense);
     expect(h.pending?.amount, 0);
+  });
+
+  group('permisos', () {
+    test('lee el estado de cada permiso del gateway', () async {
+      final gateway = _FakeNequiGateway()
+        ..listenerGranted = true
+        ..overlayGranted = true
+        ..batteryIgnored = false;
+      final h = _Harness(gateway: gateway);
+      await h.start();
+
+      expect(await h.container.read(nequiPermissionStatusProvider.future), isTrue);
+      expect(await h.container.read(nequiOverlayStatusProvider.future), isTrue);
+      expect(await h.container.read(nequiBatteryStatusProvider.future), isFalse);
+    });
+
+    test('cada acción abre la pantalla de ajustes correcta', () async {
+      final h = _Harness();
+      await h.start();
+
+      await h.notifier.requestPermission();
+      await h.notifier.openAppDetails();
+      await h.notifier.requestOverlayPermission();
+      await h.notifier.openBatterySettings();
+
+      expect(h.gateway.opened, ['listener', 'appDetails', 'overlay', 'battery']);
+    });
+  });
+
+  test('el payload de un match conserva la fecha', () {
+    final DateTime date = DateTime(2026, 12, 1, 9, 15);
+    final PendingNequiMatch? decoded = PendingNequiMatch.decode(
+      PendingNequiMatch(
+        type: MovementType.expense,
+        amount: 10,
+        key: 'k',
+        date: date,
+      ).encode(),
+    );
+    expect(decoded?.date, date);
   });
 }

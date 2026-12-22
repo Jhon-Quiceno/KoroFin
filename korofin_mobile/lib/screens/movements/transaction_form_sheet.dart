@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/network/api_exception.dart';
 import '../../data/category_visuals.dart';
+import '../../core/format/amount_input_formatter.dart';
 import '../../data/formatters.dart';
 import '../../models/ai.dart';
 import '../../models/category.dart';
@@ -60,7 +61,7 @@ class _TransactionFormSheetState extends ConsumerState<_TransactionFormSheet> {
     // Monto 0 = borrador sin monto (por ejemplo, un envío de Nequi que no lo
     // informa): el campo arranca vacío para que el usuario lo escriba.
     text: widget.initial != null && widget.initial!.amount != 0
-        ? AppFormatters.amountInput(widget.initial!.amount)
+        ? amountFieldText(widget.initial!.amount)
         : '',
   );
   late final TextEditingController _description =
@@ -126,7 +127,7 @@ class _TransactionFormSheetState extends ConsumerState<_TransactionFormSheet> {
   }
 
   double? get _parsedAmount {
-    final double? value = AppFormatters.parseAmount(_amount.text);
+    final double? value = parseFormattedAmount(_amount.text);
     return (value == null || value <= 0) ? null : value;
   }
 
@@ -223,6 +224,7 @@ class _TransactionFormSheetState extends ConsumerState<_TransactionFormSheet> {
                   controller: _amount,
                   keyboardType:
               const TextInputType.numberWithOptions(decimal: true),
+                  inputFormatters: const [AmountInputFormatter()],
                   textAlign: TextAlign.center,
                   style: AppTextStyles.numericLarge(accent),
                   decoration: const InputDecoration(

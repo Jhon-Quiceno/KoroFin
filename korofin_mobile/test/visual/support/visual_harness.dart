@@ -86,24 +86,23 @@ class _FakeNequiGateway implements NequiNotificationGateway {
 
   @override
   Future<void> openAppDetails() async {}
+
+  @override
+  Future<bool> isOverlayPermissionGranted() async => false;
+
+  @override
+  Future<void> openOverlaySettings() async {}
+
+  @override
+  Future<bool> isBatteryOptimizationIgnored() async => false;
+
+  @override
+  Future<void> openBatterySettings() async {}
 }
 
 class _FakeLocalNotifications implements LocalNotificationsGateway {
   @override
-  Future<void> initialize({
-    required void Function(String? payload) onNotificationTap,
-  }) async {}
-
-  @override
-  Future<String?> consumeLaunchPayload() async => null;
-
-  @override
-  Future<void> showActionableNotification({
-    required int id,
-    required String title,
-    required String body,
-    required String payload,
-  }) async {}
+  Future<void> initialize() async {}
 
   @override
   Future<bool?> requestPermission() async => false;

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Indigo de marca de KoroFin (AppColors.accent). -->
-    <color name="ic_launcher_background">#4F46E5</color>
+    <!-- Fondo del ícono: negro obsidiana del sistema Premium Fintech OS. -->
+    <color name="ic_launcher_background">#0A0A0A</color>
 </resources>

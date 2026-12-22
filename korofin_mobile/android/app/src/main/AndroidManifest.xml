@@ -1,4 +1,5 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <!-- En debug Flutter la inyecta sola para su protocolo de depuración; en release no, así que
          sin esto cualquier build de release queda sin acceso a red aunque el resto del dispositivo
          (navegador, etc.) sí tenga internet. -->
@@ -9,6 +10,11 @@
          necesita permiso de almacenamiento: image_picker delega en el Photo Picker del sistema
          (Android 13+) o en un intent implícito a la app de galería en versiones anteriores. -->
     <uses-permission android:name="android.permission.CAMERA" />
+    <!-- Captura de pagos de Nequi: abrir la app sola desde el listener (Mostrar sobre otras apps),
+         aviso de respaldo en pantalla completa y notificaciones en Android 13+. -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application
         android:label="Korofin"
@@ -42,18 +48,22 @@
             android:name="flutterEmbedding"
             android:value="2" />
 
-        <!-- Requerido por notification_listener_service para la captura de notificaciones
-             de pago (Nequi). El usuario debe activarlo manualmente desde Ajustes del sistema;
-             ver la pantalla de permisos de captura de Nequi. -->
+        <!-- Listener propio de notificaciones (captura de pagos de Nequi). El usuario debe
+             activarlo manualmente desde Ajustes; ver la pantalla de permisos de captura. -->
         <service
-            android:name="notification.listener.service.NotificationListener"
-            android:label="notifications"
+            android:name=".NequiListenerService"
+            android:label="Captura de pagos"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
         </service>
+        <!-- El plugin notification_listener_service ya no se usa en Dart, pero sigue en el
+             pubspec: se quita su servicio para que no haya dos listeners procesando lo mismo. -->
+        <service
+            android:name="notification.listener.service.NotificationListener"
+            tools:node="remove" />
 
         <!-- Requerido por flutter_local_notifications para el boton "Descartar" del aviso de
              captura de Nequi: es una accion que no abre la app, y Android la entrega a este

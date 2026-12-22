@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/format/amount_input_formatter.dart';
 import '../../data/formatters.dart';
 import '../../models/recurring_payment.dart';
 import '../../theme/app_spacing.dart';
@@ -41,7 +42,7 @@ class _NewSubscriptionSheetState extends State<_NewSubscriptionSheet> {
       TextEditingController(text: widget.initial?.name ?? '');
   late final TextEditingController _amount = TextEditingController(
       text: widget.initial != null
-          ? AppFormatters.amountInput(widget.initial!.amount)
+          ? amountFieldText(widget.initial!.amount)
           : '');
   late RecurringFrequency _frequency =
       widget.initial?.frequency ?? RecurringFrequency.monthly;
@@ -59,7 +60,7 @@ class _NewSubscriptionSheetState extends State<_NewSubscriptionSheet> {
 
   void _submit() {
     final String name = _name.text.trim();
-    final double amount = AppFormatters.parseAmount(_amount.text) ??
+    final double amount = parseFormattedAmount(_amount.text) ??
         0;
     if (name.isEmpty || amount <= 0) {
       setState(() => _error = 'Revisá el nombre y el monto.');
@@ -97,6 +98,7 @@ class _NewSubscriptionSheetState extends State<_NewSubscriptionSheet> {
                 controller: _amount,
                 keyboardType:
               const TextInputType.numberWithOptions(decimal: true),
+                inputFormatters: const [AmountInputFormatter()],
                 decoration: const InputDecoration(labelText: 'Monto')),
             const SizedBox(height: AppSpacing.md),
             SegmentedButton<RecurringFrequency>(
