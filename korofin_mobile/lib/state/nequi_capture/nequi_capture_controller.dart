@@ -9,7 +9,6 @@ import '../../core/notifications/nequi_notification_parser.dart';
 import '../../core/notifications/pending_nequi_match.dart';
 import '../../core/providers.dart';
 import '../../core/storage/nequi_seen_store.dart';
-import '../../data/formatters.dart';
 import '../../models/movement.dart';
 
 /// `true` si el usuario ya activó el acceso a notificaciones del sistema para
@@ -17,6 +16,19 @@ import '../../models/movement.dart';
 /// Ajustes.
 final nequiPermissionStatusProvider = FutureProvider<bool>(
   (ref) => ref.read(nequiNotificationGatewayProvider).isPermissionGranted(),
+);
+
+/// `true` si la app puede "Mostrar sobre otras apps", lo que le permite abrir
+/// el formulario sola desde segundo plano.
+final nequiOverlayStatusProvider = FutureProvider<bool>(
+  (ref) =>
+      ref.read(nequiNotificationGatewayProvider).isOverlayPermissionGranted(),
+);
+
+/// `true` si la app está excluida de la optimización de batería.
+final nequiBatteryStatusProvider = FutureProvider<bool>(
+  (ref) =>
+      ref.read(nequiNotificationGatewayProvider).isBatteryOptimizationIgnored(),
 );
 
 final nequiCaptureControllerProvider =
@@ -27,37 +39,41 @@ final nequiCaptureControllerProvider =
 /// Detecta pagos/envíos de Nequi con [NequiNotificationParser] y deja en
 /// [state] el movimiento pendiente de confirmación (si hay alguno).
 ///
-/// El flujo depende de dónde esté la app cuando llega la notificación:
-/// - **abierta**: el movimiento queda en [state] y el formulario se abre solo;
-/// - **en segundo plano**: se muestra un aviso propio con "Registrar" y
-///   "Descartar". Recién al aceptarlo el movimiento pasa a [state], así que
-///   descartarlo no deja nada pendiente;
-/// - **cerrada**: el stream no escucha, pero al abrir la app (o volver a
-///   ella) se revisa la bandeja y se ofrece lo que siga ahí.
+/// Quién muestra qué, según dónde esté la app:
+/// - **abierta**: el movimiento queda en [state] y el formulario se abre solo
+///   (ver `ScaffoldWithNav`);
+/// - **en segundo plano o cerrada**: el listener nativo (`NequiBridge.kt`)
+///   abre la app (si hay permiso de superposición) o publica un aviso de alta
+///   prioridad como respaldo. Dart no puede hacerlo: con la app cerrada no
+///   hay motor de Flutter. Al arrancar, el gateway entrega lo pendiente y acá
+///   se revisa además la bandeja, y el formulario se abre con ese estado.
 ///
 /// Nunca crea el movimiento por su cuenta: eso lo hace quien escuche este
-/// estado (ver `ScaffoldWithNav`) mostrando `showTransactionForm` y recién
-/// persistiendo cuando el usuario confirma.
+/// estado, persistiendo solo cuando el usuario confirma. No hay registro
+/// automático sin preguntar: ver `docs/nequi-captura.md` para el porqué.
 class NequiCaptureController extends Notifier<PendingNequiMatch?>
     with WidgetsBindingObserver {
   /// Cuántas notificaciones ya ofrecidas se recuerdan. Solo hace falta cubrir
   /// las que pueden seguir en la bandeja.
   static const int _maxSeenKeys = 50;
 
+  /// Dos avisos del mismo pago (push + aviso en la app, o una notificación
+  /// actualizada) llegan con textos distintos pero con el mismo tipo, monto y
+  /// contraparte en pocos minutos.
+  static const Duration _duplicateWindow = Duration(minutes: 2);
+
   final Completer<void> _ready = Completer<void>();
   final List<PendingNequiMatch> _queue = <PendingNequiMatch>[];
   final List<String> _seenKeys = <String>[];
+  final Map<String, DateTime> _recentSignatures = <String, DateTime>{};
   StreamSubscription<NequiRawNotification>? _subscription;
-  bool _foreground = true;
 
-  /// Se completa cuando terminó el arranque (permisos, aviso de lanzamiento y
-  /// primera revisión de la bandeja). Útil en tests.
+  /// Se completa cuando terminó el arranque (permisos y primera revisión de la
+  /// bandeja). Útil en tests.
   Future<void> get ready => _ready.future;
 
   @override
   PendingNequiMatch? build() {
-    final AppLifecycleState? lifecycle = WidgetsBinding.instance.lifecycleState;
-    _foreground = lifecycle == null || lifecycle == AppLifecycleState.resumed;
     WidgetsBinding.instance.addObserver(this);
     ref.onDispose(() {
       WidgetsBinding.instance.removeObserver(this);
@@ -80,9 +96,8 @@ class NequiCaptureController extends Notifier<PendingNequiMatch?>
   Future<void> _init() async {
     _seenKeys.addAll(await _seenStore.readKeys());
 
-    await _localNotifications.initialize(onNotificationTap: _onNotificationTap);
+    await _localNotifications.initialize();
     await _localNotifications.requestPermission();
-    _onNotificationTap(await _localNotifications.consumeLaunchPayload());
 
     _subscription = _notifications.notifications.listen(_onNotification);
     await _offerActiveNotifications();
@@ -93,28 +108,17 @@ class NequiCaptureController extends Notifier<PendingNequiMatch?>
   @override
   // ignore: avoid_renaming_method_parameters
   void didChangeAppLifecycleState(AppLifecycleState lifecycle) {
-    _foreground = lifecycle == AppLifecycleState.resumed;
-    if (_foreground) unawaited(_offerActiveNotifications());
-  }
-
-  /// El usuario tocó el aviso propio o su botón "Registrar".
-  void _onNotificationTap(String? payload) {
-    final PendingNequiMatch? match = PendingNequiMatch.decode(payload);
-    if (match != null) _enqueue(match);
+    if (lifecycle == AppLifecycleState.resumed) {
+      unawaited(_offerActiveNotifications());
+    }
   }
 
   void _onNotification(NequiRawNotification raw) {
     final PendingNequiMatch? match = _newMatch(raw);
-    if (match == null) return;
-    if (_foreground) {
-      _enqueue(match);
-    } else {
-      unawaited(_notifyMatch(match));
-    }
+    if (match != null) _enqueue(match);
   }
 
-  /// La app está abierta: lo que siga en la bandeja se ofrece directo en el
-  /// formulario, sin aviso propio.
+  /// Lo que siga en la bandeja se ofrece directo en el formulario.
   Future<void> _offerActiveNotifications() async {
     final List<NequiRawNotification> active =
         await _notifications.activeNotifications();
@@ -125,7 +129,7 @@ class NequiCaptureController extends Notifier<PendingNequiMatch?>
   }
 
   /// Devuelve el movimiento detectado en [raw], o `null` si no es un
-  /// movimiento de Nequi o si esa notificación ya se había ofrecido.
+  /// movimiento de Nequi o si ese pago ya se había ofrecido.
   PendingNequiMatch? _newMatch(NequiRawNotification raw) {
     if (raw.removed || !_looksLikeNequi(raw.packageName)) return null;
 
@@ -134,16 +138,24 @@ class NequiCaptureController extends Notifier<PendingNequiMatch?>
       body: raw.content ?? '',
     );
     final String key = '${raw.id}|${raw.title}|${raw.content}';
+    final DateTime? date = raw.postTime;
     final PendingNequiMatch? match = switch (result) {
       NequiIgnored() => null,
-      NequiIncomeDetected(amount: final amount) =>
-        PendingNequiMatch(type: MovementType.income, amount: amount, key: key),
+      NequiIncomeDetected(amount: final amount, description: final description) =>
+        PendingNequiMatch(
+          type: MovementType.income,
+          amount: amount,
+          description: description,
+          key: key,
+          date: date,
+        ),
       NequiExpenseDetected(amount: final amount, description: final description) =>
         PendingNequiMatch(
           type: MovementType.expense,
           amount: amount,
           description: description,
           key: key,
+          date: date,
         ),
     };
     if (match == null || _seenKeys.contains(key)) return null;
@@ -153,12 +165,24 @@ class NequiCaptureController extends Notifier<PendingNequiMatch?>
       _seenKeys.removeRange(0, _seenKeys.length - _maxSeenKeys);
     }
     unawaited(_seenStore.saveKeys(List<String>.of(_seenKeys)));
-    return match;
+
+    return _isRecentDuplicate(match) ? null : match;
   }
 
-  /// `packageName` es best-effort: si el plugin no lo expone (`null`), no se
-  /// bloquea nada acá — el gate real es que [NequiNotificationParser] haya
-  /// reconocido el texto.
+  bool _isRecentDuplicate(PendingNequiMatch match) {
+    // Monto 0 = envío sin monto: no hay con qué comparar, cada aviso cuenta.
+    if (match.amount == 0) return false;
+    final DateTime at = match.date ?? DateTime.now();
+    final String signature =
+        '${match.type.name}|${match.amount}|${match.description ?? ''}';
+    final DateTime? previous = _recentSignatures[signature];
+    _recentSignatures[signature] = at;
+    return previous != null && at.difference(previous).abs() < _duplicateWindow;
+  }
+
+  /// `packageName` es best-effort: si no viene (`null`), no se bloquea nada
+  /// acá — el gate real es que [NequiNotificationParser] haya reconocido el
+  /// texto.
   bool _looksLikeNequi(String? packageName) =>
       packageName == null || packageName.toLowerCase().contains('nequi');
 
@@ -168,23 +192,6 @@ class NequiCaptureController extends Notifier<PendingNequiMatch?>
     if (alreadyQueued) return;
     _queue.add(match);
     state ??= match;
-  }
-
-  Future<void> _notifyMatch(PendingNequiMatch match) {
-    final bool isIncome = match.type == MovementType.income;
-    final String? description = match.description;
-    // Monto 0 = Nequi no lo informó (envío propio): se completa en el formulario.
-    final String body = match.amount == 0
-        ? 'Nequi · Envío exitoso · falta el monto'
-        : description == null
-            ? 'Nequi · ${AppFormatters.currency(match.amount)}'
-            : 'Nequi · ${AppFormatters.currency(match.amount)} · $description';
-    return _localNotifications.showActionableNotification(
-      id: match.key.hashCode & 0x7fffffff,
-      title: isIncome ? '¿Registrar este ingreso?' : '¿Registrar este gasto?',
-      body: body,
-      payload: match.encode(),
-    );
   }
 
   /// Saca de la cola el movimiento que se estaba ofreciendo (se haya
@@ -197,4 +204,8 @@ class NequiCaptureController extends Notifier<PendingNequiMatch?>
   Future<bool> requestPermission() => _notifications.requestPermission();
 
   Future<void> openAppDetails() => _notifications.openAppDetails();
+
+  Future<void> requestOverlayPermission() => _notifications.openOverlaySettings();
+
+  Future<void> openBatterySettings() => _notifications.openBatterySettings();
 }

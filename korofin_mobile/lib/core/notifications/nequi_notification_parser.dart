@@ -4,17 +4,20 @@ sealed class NequiParseResult {
 }
 
 /// La notificación no corresponde a un pago/envío/recibo de plata reconocible
-/// (por ejemplo, la vista previa está oculta por la pantalla de bloqueo, o es
-/// una notificación de otro tipo).
+/// (por ejemplo, la vista previa está oculta por la pantalla de bloqueo, un
+/// envío fallido, una solicitud de plata, o una notificación de otro tipo).
 class NequiIgnored extends NequiParseResult {
   const NequiIgnored();
 }
 
-/// Se detectó un ingreso de plata (recibiste o te transfirieron por Transfiya).
+/// Se detectó un ingreso de plata (recibiste, te enviaron, Transfiya, Bre-B).
 class NequiIncomeDetected extends NequiParseResult {
-  const NequiIncomeDetected({required this.amount});
+  const NequiIncomeDetected({required this.amount, this.description});
 
   final double amount;
+
+  /// Nombre de quien envió la plata, si la notificación lo trae.
+  final String? description;
 }
 
 /// Se detectó un egreso de plata (enviaste plata o pagaste algo).
@@ -29,10 +32,21 @@ class NequiExpenseDetected extends NequiParseResult {
   final String? description;
 }
 
+enum _Kind { income, expense }
+
+class _Rule {
+  const _Rule(this.kind, this.pattern);
+  final _Kind kind;
+  final RegExp pattern;
+}
+
 /// Parser puro (sin dependencias de Flutter/Android) de los textos de las
-/// notificaciones push de Nequi. Los formatos reconocidos son los de la spec
-/// S4 de `odd/tasks/captura-notificaciones-nequi.md`; cualquier otro texto se
-/// ignora.
+/// notificaciones push de Nequi. Algunos formatos son observados en
+/// dispositivos reales y otros son supuestos razonables (ver los tests); un
+/// texto desconocido se ignora, nunca se adivina.
+///
+/// La fecha del movimiento no se parsea del texto: Nequi no la incluye en el
+/// push, así que se usa la hora a la que Android recibió la notificación.
 class NequiNotificationParser {
   NequiNotificationParser._();
 
@@ -41,36 +55,50 @@ class NequiNotificationParser {
     caseSensitive: false,
   );
 
-  /// Monto con signo pesos opcional: Nequi lo manda tanto como "$50.000" como
-  /// "1000" a secas (formato real observado: "X te envió 1000, ¡lo mejor!").
-  /// Los miles van separados por punto, así que un punto o coma que no sea
-  /// separador de miles queda fuera del monto.
+  /// Textos que mencionan un monto pero NO son un movimiento consumado.
+  static final RegExp _notAMovement = RegExp(
+    r'no (?:fue|se pudo|pudimos|pudo)|fall[oó]|fallid|rechaz|declin|cancelad|'
+    r'error|te pidi[oó]|solicit|recarga',
+    caseSensitive: false,
+  );
+
+  /// Monto es_CO: miles con punto, decimales con coma, `$` y `COP` opcionales.
+  /// "1000" a secas también vale (formato real observado).
   static const String _amount =
-      r'\$?\s*(?<amount>(?:\d{1,3}(?:\.\d{3})+|\d+)(?:,\d{1,2})?)';
+      r'(?:COP\s*)?\$?\s*(?<amount>(?:\d{1,3}(?:\.\d{3})+|\d+)(?:,\d{1,2})?)(?:\s*COP)?(?!\d)';
 
-  /// Fin del nombre del destinatario/comercio: el primer signo de puntuación
-  /// o el final del texto.
-  static const String _targetEnd = r'(?:[.,!]|$)';
+  /// Fin del nombre del destinatario/comercio: coma, "!", un punto seguido de
+  /// espacio o fin (así "S.A.S." no se corta a la mitad), un salto de línea,
+  /// la frase del saldo, o el final del texto.
+  static const String _targetEnd =
+      r'(?:\s*[,!;]|\.(?:\s|$)|\s+(?:Tu disponible|Tu saldo|Saldo|Disponible)\b|$)';
 
-  static final RegExp _incomeTransfiya = RegExp(
-    'Te enviaron\\s*$_amount\\s*por Transfiya',
-    caseSensitive: false,
-  );
+  static const String _channel = r'(?:\s+por\s+(?:Transfiya|Bre-?B))?';
+  static const String _target = r'(?<target>[^\n]+?)';
 
-  static final RegExp _incomeDirect = RegExp(
-    '^.+?\\s+te envi[oó]\\s*$_amount(?![\\d])',
-    caseSensitive: false,
-  );
+  static final List<_Rule> _rules = <_Rule>[
+    // --- Ingresos ---
+    _rule(_Kind.income, 'Te enviaron\\s*$_amount\\s*por\\s+(?:Transfiya|Bre-?B)'),
+    _rule(_Kind.income,
+        'Recibiste\\s*$_amount$_channel(?:\\s+de\\s+$_target$_targetEnd)?'),
+    _rule(_Kind.income, 'Te lleg[oó]\\s*$_amount(?:\\s+de\\s+$_target$_targetEnd)?'),
+    _rule(_Kind.income, '^(?<target>[^\\n\\\$]+?)\\s+te envi[oó]\\s*$_amount'),
+    // --- Egresos ---
+    _rule(_Kind.expense, '^Enviaste\\s*$_amount$_channel\\s+a\\s+$_target$_targetEnd'),
+    _rule(_Kind.expense, '^Enviaste\\s*$_amount'),
+    _rule(_Kind.expense,
+        '^Transferiste\\s*$_amount(?:\\s+a\\s+$_target$_targetEnd)?'),
+    _rule(_Kind.expense, '^Pagaste\\s*$_amount\\s+(?:en|a)\\s+$_target$_targetEnd'),
+    _rule(_Kind.expense, '^Pagaste\\s+(?<target>[^\\n\\\$\\d][^\\n]*?)\\s+por\\s*$_amount'),
+    _rule(_Kind.expense,
+        '^Pago exitoso(?:\\s+de)?\\s*$_amount(?:\\s+(?:en|a)\\s+$_target$_targetEnd)?'),
+    _rule(_Kind.expense, '^Compraste\\s*$_amount\\s+en\\s+$_target$_targetEnd'),
+    _rule(_Kind.expense,
+        '^Env[ií]o exitoso(?:\\s+de)?\\s*$_amount(?:\\s+a\\s+$_target$_targetEnd)?'),
+  ];
 
-  static final RegExp _expenseSent = RegExp(
-    '^Enviaste\\s*$_amount\\s+a\\s+(?<target>.+?)$_targetEnd',
-    caseSensitive: false,
-  );
-
-  static final RegExp _expensePaid = RegExp(
-    '^Pagaste\\s*$_amount\\s+en\\s+(?<target>.+?)$_targetEnd',
-    caseSensitive: false,
-  );
+  static _Rule _rule(_Kind kind, String source) =>
+      _Rule(kind, RegExp(source, caseSensitive: false));
 
   /// Aviso real de Nequi al enviar plata: "Envío exitoso, la plata ya está en
   /// el Nequi destino…". No trae monto ni destinatario.
@@ -90,38 +118,44 @@ class NequiNotificationParser {
       return const NequiIgnored();
     }
 
-    final RegExpMatch? transfiya = _incomeTransfiya.firstMatch(normalizedBody);
-    if (transfiya != null) {
-      return NequiIncomeDetected(amount: _parseAmount(transfiya.namedGroup('amount')));
+    // Un cuerpo expandido (BigText) puede traer varias líneas; el pago suele
+    // estar en una sola. Se prueba línea por línea y, al final, título+cuerpo
+    // juntos por si Nequi parte la frase entre ambos.
+    final List<String> candidates = <String>[
+      for (final String line in normalizedBody.split('\n'))
+        if (line.trim().isNotEmpty) line.trim(),
+      '$normalizedTitle ${normalizedBody.replaceAll('\n', ' ')}'.trim(),
+    ];
+
+    for (final String candidate in candidates) {
+      if (_notAMovement.hasMatch(candidate)) continue;
+      for (final _Rule rule in _rules) {
+        final RegExpMatch? match = rule.pattern.firstMatch(candidate);
+        if (match == null) continue;
+        final double amount = _parseAmount(match.namedGroup('amount'));
+        final String? description = _cleanDescription(_targetOf(match));
+        return rule.kind == _Kind.income
+            ? NequiIncomeDetected(amount: amount, description: description)
+            : NequiExpenseDetected(amount: amount, description: description);
+      }
     }
 
-    final RegExpMatch? income = _incomeDirect.firstMatch(normalizedBody);
-    if (income != null) {
-      return NequiIncomeDetected(amount: _parseAmount(income.namedGroup('amount')));
-    }
-
-    final RegExpMatch? sent = _expenseSent.firstMatch(normalizedBody);
-    if (sent != null) {
-      return NequiExpenseDetected(
-        amount: _parseAmount(sent.namedGroup('amount')),
-        description: sent.namedGroup('target')?.trim(),
-      );
-    }
-
-    final RegExpMatch? paid = _expensePaid.firstMatch(normalizedBody);
-    if (paid != null) {
-      return NequiExpenseDetected(
-        amount: _parseAmount(paid.namedGroup('amount')),
-        description: paid.namedGroup('target')?.trim(),
-      );
-    }
-
-    if (_expenseSentNoAmount.hasMatch(normalizedBody)) {
-      // Monto 0 = desconocido: el usuario lo completa en el formulario.
-      return const NequiExpenseDetected(amount: 0);
+    for (final String candidate in candidates) {
+      if (_notAMovement.hasMatch(candidate)) continue;
+      if (_expenseSentNoAmount.hasMatch(candidate)) {
+        // Monto 0 = desconocido: el usuario lo completa en el formulario.
+        return const NequiExpenseDetected(amount: 0);
+      }
     }
 
     return const NequiIgnored();
+  }
+
+  /// `namedGroup` lanza si el patrón no define el grupo; no todas las reglas
+  /// tienen `target`.
+  static String? _targetOf(RegExpMatch match) {
+    if (!match.groupNames.contains('target')) return null;
+    return match.namedGroup('target');
   }
 
   /// Los montos de Nequi usan el punto como separador de miles y, cuando hay
@@ -131,5 +165,27 @@ class NequiNotificationParser {
     final String whole = parts.first.replaceAll(RegExp(r'[^\d]'), '');
     final String cents = parts.length > 1 ? parts[1] : '';
     return double.tryParse(cents.isEmpty ? whole : '$whole.$cents') ?? 0;
+  }
+
+  /// Limpia el nombre/comercio: espacios, puntuación final y mayúsculas
+  /// sostenidas ("CARLOS RAMIREZ" -> "Carlos Ramirez").
+  static String? _cleanDescription(String? raw) {
+    if (raw == null) return null;
+    String text = raw.replaceAll(RegExp(r'\s+'), ' ').trim();
+    text = text.replaceAll(RegExp(r'[.,;:!\s]+$'), '').trim();
+    if (text.isEmpty) return null;
+    if (text.length > 60) text = text.substring(0, 60).trim();
+
+    final bool allCaps = text == text.toUpperCase() && text != text.toLowerCase();
+    if (allCaps) {
+      text = text.split(' ').map((String word) {
+        // Siglas con puntos o con dígitos se dejan tal cual.
+        if (word.length < 2 || word.contains('.') || word.contains(RegExp(r'\d'))) {
+          return word;
+        }
+        return word[0] + word.substring(1).toLowerCase();
+      }).join(' ');
+    }
+    return text;
   }
 }

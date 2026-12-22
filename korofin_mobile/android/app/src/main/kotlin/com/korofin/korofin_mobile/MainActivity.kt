@@ -15,6 +15,7 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity : FlutterFragmentActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        NequiBridge.attach(flutterEngine.dartExecutor.binaryMessenger, applicationContext)
         // Abre la pantalla "Informacion de la app". En Android 13+ las apps instaladas por APK
         // (fuera de Play Store) tienen el acceso a notificaciones bloqueado como "ajuste
         // restringido"; solo se desbloquea desde el menu de esa pantalla.
@@ -40,6 +41,21 @@ class MainActivity : FlutterFragmentActivity() {
                     else -> result.notImplemented()
                 }
             }
+    }
+
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        NequiBridge.detach()
+        super.cleanUpFlutterEngine(flutterEngine)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        NequiBridge.activityResumed = true
+    }
+
+    override fun onPause() {
+        NequiBridge.activityResumed = false
+        super.onPause()
     }
 
     private companion object {

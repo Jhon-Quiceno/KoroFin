@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../../data/formatters.dart';
+import '../../core/format/amount_input_formatter.dart';
 import '../../models/credit_card.dart';
 import '../../theme/app_spacing.dart';
 import '../../theme/app_text_styles.dart';
@@ -46,7 +46,7 @@ class _NewCardSheetState extends State<_NewCardSheet> {
       TextEditingController(text: widget.initial?.bank ?? '');
   late final TextEditingController _limit = TextEditingController(
       text: widget.initial != null
-          ? AppFormatters.amountInput(widget.initial!.creditLimit)
+          ? amountFieldText(widget.initial!.creditLimit)
           : '');
   late final TextEditingController _rate = TextEditingController(
       text: widget.initial?.monthlyRate.toStringAsFixed(2) ?? '');
@@ -68,7 +68,7 @@ class _NewCardSheetState extends State<_NewCardSheet> {
 
   void _submit() {
     final String name = _name.text.trim();
-    final double limit = AppFormatters.parseAmount(_limit.text) ??
+    final double limit = parseFormattedAmount(_limit.text) ??
         0;
     final double rate = double.tryParse(_rate.text.replaceAll(',', '.')) ?? -1;
     if (name.isEmpty || rate < 0 || (!_isEdit && limit <= 0)) {
@@ -133,6 +133,7 @@ class _NewCardSheetState extends State<_NewCardSheet> {
                     controller: _limit,
                     keyboardType:
               const TextInputType.numberWithOptions(decimal: true),
+                    inputFormatters: const [AmountInputFormatter()],
                     decoration: const InputDecoration(labelText: 'Cupo total')),
                 const SizedBox(height: AppSpacing.md),
               ],
