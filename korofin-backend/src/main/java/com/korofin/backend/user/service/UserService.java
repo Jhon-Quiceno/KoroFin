@@ -105,7 +105,9 @@ public class UserService {
         return buildAuthSession(user, rememberMe);
     }
 
-    @Transactional
+    // noRollbackFor: si se reusa un token ya rotado, RefreshTokenService revoca la familia y luego
+    // lanza InvalidRefreshTokenException; sin esto el rollback deshacía esa revocación.
+    @Transactional(noRollbackFor = InvalidRefreshTokenException.class)
     public AuthSession refresh(String refreshToken) {
         if (refreshToken == null || refreshToken.isBlank()) {
             throw new InvalidRefreshTokenException("Refresh token requerido");

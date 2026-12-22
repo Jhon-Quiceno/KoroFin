@@ -22,7 +22,7 @@ import static org.mockito.Mockito.verify;
  */
 class RateLimitFilterTest {
 
-    private final RateLimitFilter filter = new RateLimitFilter(2, 60, 2, 60, 2, 60, 2, 60, 2, 60, 2, 60);
+    private final RateLimitFilter filter = new RateLimitFilter(2, 60, 2, 60, 2, 60, 2, 60, 2, 60, 2, 60, 0, false);
 
     @Test
     void allowsRequestsUnderTheLoginLimit() throws Exception {
@@ -228,6 +228,84 @@ class RateLimitFilterTest {
         }
 
         verify(chain, times(5)).doFilter(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
+    }
+
+    private final RateLimitFilter proxiedFilter =
+            new RateLimitFilter(2, 60, 2, 60, 2, 60, 2, 60, 2, 60, 2, 60, 1, false);
+
+    private MockHttpServletRequest proxiedLogin(String forwardedFor) {
+        MockHttpServletRequest request = requestTo("/api/users/login");
+        request.setRemoteAddr("10.0.0.1"); // IP del proxy: la misma para todos los clientes
+        if (forwardedFor != null) {
+            request.addHeader("X-Forwarded-For", forwardedFor);
+        }
+        return request;
+    }
+
+    @Test
+    void behindATrustedProxyEachRealClientIpHasItsOwnLoginBucket() throws Exception {
+        FilterChain chain = mock(FilterChain.class);
+        proxiedFilter.doFilter(proxiedLogin("203.0.113.1"), new MockHttpServletResponse(), chain);
+        proxiedFilter.doFilter(proxiedLogin("203.0.113.1"), new MockHttpServletResponse(), chain);
+
+        MockHttpServletResponse abuser = new MockHttpServletResponse();
+        proxiedFilter.doFilter(proxiedLogin("203.0.113.1"), abuser, chain);
+        MockHttpServletResponse other = new MockHttpServletResponse();
+        proxiedFilter.doFilter(proxiedLogin("203.0.113.2"), other, chain);
+
+        assertThat(abuser.getStatus()).isEqualTo(429);
+        assertThat(other.getStatus()).isNotEqualTo(429);
+    }
+
+    @Test
+    void withoutTrustedProxyAllClientsShareTheSocketIpBucket() throws Exception {
+        FilterChain chain = mock(FilterChain.class);
+        filter.doFilter(proxiedLogin("203.0.113.1"), new MockHttpServletResponse(), chain);
+        filter.doFilter(proxiedLogin("203.0.113.1"), new MockHttpServletResponse(), chain);
+
+        MockHttpServletResponse other = new MockHttpServletResponse();
+        filter.doFilter(proxiedLogin("203.0.113.2"), other, chain);
+
+        assertThat(other.getStatus()).isEqualTo(429);
+    }
+
+    @Test
+    void anInjectedXForwardedForCannotEvadeTheLimitByRotatingFakeIps() throws Exception {
+        FilterChain chain = mock(FilterChain.class);
+        // El proxy añade siempre la IP real (203.0.113.1) al final; el atacante rota el prefijo.
+        proxiedFilter.doFilter(proxiedLogin("9.9.9.1, 203.0.113.1"), new MockHttpServletResponse(), chain);
+        proxiedFilter.doFilter(proxiedLogin("9.9.9.2, 203.0.113.1"), new MockHttpServletResponse(), chain);
+
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        proxiedFilter.doFilter(proxiedLogin("9.9.9.3, 203.0.113.1"), response, chain);
+
+        assertThat(response.getStatus()).isEqualTo(429);
+    }
+
+    @Test
+    void anInjectedXForwardedForCannotChargeTheLimitToAnotherClient() throws Exception {
+        FilterChain chain = mock(FilterChain.class);
+        // El atacante finge ser la víctima (203.0.113.9), pero el proxy añade su IP real.
+        proxiedFilter.doFilter(proxiedLogin("203.0.113.9, 198.51.100.66"), new MockHttpServletResponse(), chain);
+        proxiedFilter.doFilter(proxiedLogin("203.0.113.9, 198.51.100.66"), new MockHttpServletResponse(), chain);
+        proxiedFilter.doFilter(proxiedLogin("203.0.113.9, 198.51.100.66"), new MockHttpServletResponse(), chain);
+
+        MockHttpServletResponse victim = new MockHttpServletResponse();
+        proxiedFilter.doFilter(proxiedLogin("203.0.113.9"), victim, chain);
+
+        assertThat(victim.getStatus()).isNotEqualTo(429);
+    }
+
+    @Test
+    void aMalformedForwardedHeaderFallsBackToTheSocketIp() throws Exception {
+        FilterChain chain = mock(FilterChain.class);
+        proxiedFilter.doFilter(proxiedLogin("basura"), new MockHttpServletResponse(), chain);
+        proxiedFilter.doFilter(proxiedLogin("otra-basura"), new MockHttpServletResponse(), chain);
+
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        proxiedFilter.doFilter(proxiedLogin(null), response, chain);
+
+        assertThat(response.getStatus()).isEqualTo(429);
     }
 
     private MockHttpServletRequest requestTo(String path) {

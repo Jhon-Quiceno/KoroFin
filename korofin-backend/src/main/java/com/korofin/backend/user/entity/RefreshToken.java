@@ -63,6 +63,13 @@ public class RefreshToken {
     private Instant revokedAt;
 
     /**
+     * Momento en que este token fue revocado específicamente por una rotación (no por logout ni
+     * por revocación de familia); habilita el margen de gracia ante reintentos concurrentes.
+     */
+    @Column(name = "rotated_at")
+    private Instant rotatedAt;
+
+    /**
      * Si {@code true}, la sesión se considera "recordada" por el usuario (opt-in explícito al
      * hacer login) y se propaga al token rotado en cada refresh, para que la elección hecha al
      * loguearse sobreviva toda la cadena de rotaciones.

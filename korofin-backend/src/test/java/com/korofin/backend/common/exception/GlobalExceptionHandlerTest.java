@@ -20,6 +20,7 @@ import org.springframework.validation.BindingResult;
 import org.springframework.validation.FieldError;
 
 import java.util.List;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -72,6 +73,27 @@ class GlobalExceptionHandlerTest {
                 new InvalidRefreshTokenException("token invalido"), request);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+    }
+
+    @Test
+    void everyInvalidRefreshTokenCauseReturnsTheSameGenericBody() {
+        Mockito.when(request.getRequestURI()).thenReturn("/api/users/refresh");
+
+        List<ErrorResponse> bodies = Stream.of(
+                        "Refresh token inválido",
+                        "Refresh token expirado",
+                        "Refresh token requerido",
+                        "Refresh token reutilizado: se revocó toda la sesión")
+                .map(message -> handler.handleInvalidRefreshToken(new InvalidRefreshTokenException(message), request))
+                .peek(response -> assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED))
+                .map(ResponseEntity::getBody)
+                .toList();
+
+        assertThat(bodies).allSatisfy(body -> {
+            assertThat(body.message()).isEqualTo("Refresh token inválido");
+            assertThat(body.error()).isEqualTo(bodies.get(0).error());
+            assertThat(body.status()).isEqualTo(401);
+        });
     }
 
     @Test

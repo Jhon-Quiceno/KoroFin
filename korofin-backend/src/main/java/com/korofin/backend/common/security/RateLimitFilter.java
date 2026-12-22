@@ -53,6 +53,8 @@ public class RateLimitFilter extends OncePerRequestFilter {
 
     private final InMemoryRateLimiter rateLimiter = new InMemoryRateLimiter();
 
+    private final ClientIpResolver clientIpResolver;
+
     private final int loginMaxRequests;
     private final Duration loginWindow;
     private final int registerMaxRequests;
@@ -78,8 +80,11 @@ public class RateLimitFilter extends OncePerRequestFilter {
             @Value("${app.rate-limit.ai-operator.max-requests:10}") int aiOperatorMaxRequests,
             @Value("${app.rate-limit.ai-operator.window-seconds:60}") long aiOperatorWindowSeconds,
             @Value("${app.rate-limit.link-code.max-requests:5}") int linkCodeMaxRequests,
-            @Value("${app.rate-limit.link-code.window-seconds:60}") long linkCodeWindowSeconds
+            @Value("${app.rate-limit.link-code.window-seconds:60}") long linkCodeWindowSeconds,
+            @Value("${app.rate-limit.trusted-proxy-hops:0}") int trustedProxyHops,
+            @Value("${app.rate-limit.trust-cf-connecting-ip:false}") boolean trustCfConnectingIp
     ) {
+        this.clientIpResolver = new ClientIpResolver(trustedProxyHops, trustCfConnectingIp);
         this.loginMaxRequests = loginMaxRequests;
         this.loginWindow = Duration.ofSeconds(loginWindowSeconds);
         this.registerMaxRequests = registerMaxRequests;
@@ -105,7 +110,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
         // como llegó.
         RateLimitRule rule = resolveRule(RequestPaths.canonical(request), request);
 
-        if (rule == null || rateLimiter.tryConsume(rule.key(), rule.maxRequests(), rule.window())) {
+        if (rule == null || rateLimiter.tryConsume(rule.key(), rule.group(), rule.maxRequests(), rule.window())) {
             filterChain.doFilter(request, response);
             return;
         }
@@ -115,28 +120,28 @@ public class RateLimitFilter extends OncePerRequestFilter {
 
     private RateLimitRule resolveRule(String path, HttpServletRequest request) {
         if (LOGIN_PATH.equals(path)) {
-            return new RateLimitRule(clientIp(request) + ":login", loginMaxRequests, loginWindow);
+            return new RateLimitRule(clientIp(request) + ":login", "login", loginMaxRequests, loginWindow);
         }
         if (REGISTER_PATH.equals(path)) {
-            return new RateLimitRule(clientIp(request) + ":register", registerMaxRequests, registerWindow);
+            return new RateLimitRule(clientIp(request) + ":register", "register", registerMaxRequests, registerWindow);
         }
         if (AI_CHAT_PATH.equals(path)) {
-            return new RateLimitRule(authenticatedKey(request, "ai-chat"), aiChatMaxRequests, aiChatWindow);
+            return new RateLimitRule(authenticatedKey(request, "ai-chat"), "other", aiChatMaxRequests, aiChatWindow);
         }
         if (RECEIPT_SCAN_PATH.equals(path)) {
-            return new RateLimitRule(authenticatedKey(request, "receipt-scan"), receiptScanMaxRequests, receiptScanWindow);
+            return new RateLimitRule(authenticatedKey(request, "receipt-scan"), "other", receiptScanMaxRequests, receiptScanWindow);
         }
         if (AI_CATEGORIZE_PATH.equals(path)) {
-            return new RateLimitRule(authenticatedKey(request, "ai-categorize"), aiOperatorMaxRequests, aiOperatorWindow);
+            return new RateLimitRule(authenticatedKey(request, "ai-categorize"), "other", aiOperatorMaxRequests, aiOperatorWindow);
         }
         if (AI_INSIGHT_GENERATE_PATH.equals(path)) {
-            return new RateLimitRule(authenticatedKey(request, "ai-insight-generate"), aiOperatorMaxRequests, aiOperatorWindow);
+            return new RateLimitRule(authenticatedKey(request, "ai-insight-generate"), "other", aiOperatorMaxRequests, aiOperatorWindow);
         }
         if (STATEMENT_PREVIEW_PATH.equals(path)) {
-            return new RateLimitRule(authenticatedKey(request, "statement-preview"), aiOperatorMaxRequests, aiOperatorWindow);
+            return new RateLimitRule(authenticatedKey(request, "statement-preview"), "other", aiOperatorMaxRequests, aiOperatorWindow);
         }
         if (TELEGRAM_LINK_CODE_PATH.equals(path)) {
-            return new RateLimitRule(authenticatedKey(request, "telegram-link-code"), linkCodeMaxRequests, linkCodeWindow);
+            return new RateLimitRule(authenticatedKey(request, "telegram-link-code"), "other", linkCodeMaxRequests, linkCodeWindow);
         }
         return null;
     }
@@ -156,15 +161,13 @@ public class RateLimitFilter extends OncePerRequestFilter {
     }
 
     /**
-     * Usa siempre la IP del socket ({@code request.getRemoteAddr()}), nunca el header
-     * {@code X-Forwarded-For}: ese header lo controla el cliente que hace el request, y sin una
-     * lista de proxies de confianza configurada (no existe hoy en este servicio) confiar en su
-     * primer valor permite a un atacante rotar IPs falsas para esquivar el rate limit por
-     * completo. Si en el futuro el backend queda detrás de un proxy/load balancer real, esta
-     * lógica debe actualizarse junto con esa configuración, no antes.
+     * Por defecto (0 saltos de proxy de confianza) usa la IP del socket. Detrás de un proxy
+     * configurado con {@code app.rate-limit.trusted-proxy-hops}, toma la IP que añadió ese proxy en
+     * {@code X-Forwarded-For} y nunca el primer valor (que controla el cliente). Ver
+     * {@link ClientIpResolver}.
      */
-    private static String clientIp(HttpServletRequest request) {
-        return request.getRemoteAddr();
+    private String clientIp(HttpServletRequest request) {
+        return clientIpResolver.resolve(request);
     }
 
     private static void writeTooManyRequests(HttpServletResponse response, String path) throws IOException {
@@ -180,6 +183,6 @@ public class RateLimitFilter extends OncePerRequestFilter {
         return value == null ? "" : value.replace("\\", "\\\\").replace("\"", "\\\"");
     }
 
-    private record RateLimitRule(String key, int maxRequests, Duration window) {
+    private record RateLimitRule(String key, String group, int maxRequests, Duration window) {
     }
 }
