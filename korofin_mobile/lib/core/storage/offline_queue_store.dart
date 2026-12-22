@@ -40,6 +40,16 @@ abstract interface class OfflineQueueStore {
   /// manual nunca vuelva a mandarlo (ver `QueuedMovement.alreadySent`).
   Future<void> markAlreadySent(int id);
 
+  /// Vacía la cola completa (cierre de sesión manual: lo no sincronizado se
+  /// pierde a propósito, el usuario fue avisado).
+  Future<void> clearAll();
+
+  /// Borra las entradas que NO son de [userId]. Se corre al iniciar sesión: si
+  /// la sesión anterior expiró con pendientes y entra otra persona, esos
+  /// movimientos nunca deben quedar a su alcance; si es el mismo dueño, se
+  /// conservan.
+  Future<void> clearExceptUser(int userId);
+
   /// Libera los recursos del almacenamiento. Sin esto el archivo de la base
   /// queda tomado por el proceso, algo que importa tanto en los tests (que
   /// borran su archivo temporal al terminar) como en cualquier reinicio del
@@ -170,6 +180,18 @@ class SqfliteOfflineQueueStore implements OfflineQueueStore {
   }
 
   @override
+  Future<void> clearAll() async {
+    final Database db = await _open();
+    await db.delete(_table);
+  }
+
+  @override
+  Future<void> clearExceptUser(int userId) async {
+    final Database db = await _open();
+    await db.delete(_table, where: 'user_id != ?', whereArgs: <Object?>[userId]);
+  }
+
+  @override
   Future<void> close() async {
     await _db?.close();
     _db = null;
@@ -253,6 +275,13 @@ class InMemoryOfflineQueueStore implements OfflineQueueStore {
     if (index == -1) return;
     _rows[index] = _rows[index].withNeedsConfirmation(true, alreadySent: true);
   }
+
+  @override
+  Future<void> clearAll() async => _rows.clear();
+
+  @override
+  Future<void> clearExceptUser(int userId) async =>
+      _rows.removeWhere((row) => row.userId != userId);
 
   @override
   Future<void> close() async {

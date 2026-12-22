@@ -94,7 +94,11 @@ public class GlobalExceptionHandler {
             InvalidRefreshTokenException ex,
             HttpServletRequest request
     ) {
-        return buildErrorResponse(HttpStatus.UNAUTHORIZED, ex.getMessage(), request.getRequestURI());
+        // Cuerpo genérico idéntico para todo fallo de refresh (inexistente, expirado, mal formado,
+        // reutilizado): un mensaje distinto sería un oráculo para un atacante. El motivo real queda
+        // solo en el log (la excepción nunca contiene el token).
+        log.warn("Refresh rechazado en {}: {}", request.getRequestURI(), ex.getMessage());
+        return buildErrorResponse(HttpStatus.UNAUTHORIZED, "Refresh token inválido", request.getRequestURI());
     }
 
     /**

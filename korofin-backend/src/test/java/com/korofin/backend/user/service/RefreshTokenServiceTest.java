@@ -7,10 +7,11 @@ import com.korofin.backend.user.repository.RefreshTokenRepository;
 import com.korofin.backend.common.security.JwtService;
 import io.jsonwebtoken.Claims;
 import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
-import org.mockito.InjectMocks;
+
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -40,8 +41,82 @@ class RefreshTokenServiceTest {
     @Mock
     private JwtService jwtService;
 
-    @InjectMocks
     private RefreshTokenService refreshTokenService;
+
+    @BeforeEach
+    void setUp() {
+        refreshTokenService = new RefreshTokenService(refreshTokenRepository, jwtService, 10);
+    }
+
+    @Test
+    void reusingATokenRotatedWithinTheGraceWindowFailsWithoutRevokingTheFamily() {
+        UUID familyId = UUID.randomUUID();
+        UUID tokenId = UUID.randomUUID();
+        RefreshToken rotated = new RefreshToken();
+        rotated.setTokenId(tokenId);
+        rotated.setFamilyId(familyId);
+        rotated.setRevokedAt(Instant.now().minusSeconds(2));
+        rotated.setRotatedAt(Instant.now().minusSeconds(2));
+
+        Claims claims = mock(Claims.class);
+        when(claims.getId()).thenReturn(tokenId.toString());
+        when(jwtService.parseRefreshToken("retry-token")).thenReturn(claims);
+        when(refreshTokenRepository.findByTokenIdForUpdate(tokenId)).thenReturn(Optional.of(rotated));
+
+        Assertions.assertThrows(InvalidRefreshTokenException.class,
+                () -> refreshTokenService.rotate("retry-token"));
+
+        verify(refreshTokenRepository, never()).revokeAllActiveForFamily(any(), any());
+    }
+
+    @Test
+    void reusingATokenRotatedOutsideTheGraceWindowRevokesTheFamily() {
+        UUID familyId = UUID.randomUUID();
+        UUID tokenId = UUID.randomUUID();
+        RefreshToken rotated = new RefreshToken();
+        rotated.setTokenId(tokenId);
+        rotated.setFamilyId(familyId);
+        rotated.setRevokedAt(Instant.now().minusSeconds(60));
+        rotated.setRotatedAt(Instant.now().minusSeconds(60));
+
+        Claims claims = mock(Claims.class);
+        when(claims.getId()).thenReturn(tokenId.toString());
+        when(jwtService.parseRefreshToken("late-token")).thenReturn(claims);
+        when(refreshTokenRepository.findByTokenIdForUpdate(tokenId)).thenReturn(Optional.of(rotated));
+
+        Assertions.assertThrows(InvalidRefreshTokenException.class,
+                () -> refreshTokenService.rotate("late-token"));
+
+        verify(refreshTokenRepository).revokeAllActiveForFamily(eq(familyId), any(Instant.class));
+    }
+
+    @Test
+    void aTokenRevokedByLogoutIsNotGivenTheRotationGraceEvenIfRecent() {
+        UUID familyId = UUID.randomUUID();
+        UUID tokenId = UUID.randomUUID();
+        RefreshToken loggedOut = new RefreshToken();
+        loggedOut.setTokenId(tokenId);
+        loggedOut.setFamilyId(familyId);
+        loggedOut.setRevokedAt(Instant.now().minusSeconds(1)); // sin rotatedAt
+
+        Claims claims = mock(Claims.class);
+        when(claims.getId()).thenReturn(tokenId.toString());
+        when(jwtService.parseRefreshToken("logged-out")).thenReturn(claims);
+        when(refreshTokenRepository.findByTokenIdForUpdate(tokenId)).thenReturn(Optional.of(loggedOut));
+
+        Assertions.assertThrows(InvalidRefreshTokenException.class,
+                () -> refreshTokenService.rotate("logged-out"));
+
+        verify(refreshTokenRepository).revokeAllActiveForFamily(eq(familyId), any(Instant.class));
+    }
+
+    @Test
+    void rotateMarksTheOldTokenAsRotated() {
+        RotationTestResult ignored = rotateStoredToken(true);
+        ArgumentCaptor<RefreshToken> captor = ArgumentCaptor.forClass(RefreshToken.class);
+        verify(refreshTokenRepository, times(2)).save(captor.capture());
+        Assertions.assertNotNull(captor.getAllValues().get(0).getRotatedAt());
+    }
 
     @Test
     void createForUserPersistsHashedTokenAndReturnsRawToken() {
@@ -88,7 +163,7 @@ class RefreshTokenServiceTest {
         Claims claims = mock(Claims.class);
         when(claims.getId()).thenReturn(tokenId.toString());
         when(jwtService.parseRefreshToken("revoked-token")).thenReturn(claims);
-        when(refreshTokenRepository.findByTokenId(tokenId)).thenReturn(Optional.of(stored));
+        when(refreshTokenRepository.findByTokenIdForUpdate(tokenId)).thenReturn(Optional.of(stored));
 
         Assertions.assertThrows(InvalidRefreshTokenException.class,
                 () -> refreshTokenService.rotate("revoked-token"));
@@ -104,7 +179,7 @@ class RefreshTokenServiceTest {
         Claims claims = mock(Claims.class);
         when(claims.getId()).thenReturn(tokenId.toString());
         when(jwtService.parseRefreshToken("expired-token")).thenReturn(claims);
-        when(refreshTokenRepository.findByTokenId(tokenId)).thenReturn(Optional.of(stored));
+        when(refreshTokenRepository.findByTokenIdForUpdate(tokenId)).thenReturn(Optional.of(stored));
 
         Assertions.assertThrows(InvalidRefreshTokenException.class,
                 () -> refreshTokenService.rotate("expired-token"));
@@ -121,7 +196,7 @@ class RefreshTokenServiceTest {
         Claims claims = mock(Claims.class);
         when(claims.getId()).thenReturn(tokenId.toString());
         when(jwtService.parseRefreshToken("tampered-token")).thenReturn(claims);
-        when(refreshTokenRepository.findByTokenId(tokenId)).thenReturn(Optional.of(stored));
+        when(refreshTokenRepository.findByTokenIdForUpdate(tokenId)).thenReturn(Optional.of(stored));
 
         Assertions.assertThrows(InvalidRefreshTokenException.class,
                 () -> refreshTokenService.rotate("tampered-token"));
@@ -199,7 +274,7 @@ class RefreshTokenServiceTest {
         Claims claims = mock(Claims.class);
         when(claims.getId()).thenReturn(tokenId.toString());
         when(jwtService.parseRefreshToken("reused-token")).thenReturn(claims);
-        when(refreshTokenRepository.findByTokenId(tokenId)).thenReturn(Optional.of(reusedToken));
+        when(refreshTokenRepository.findByTokenIdForUpdate(tokenId)).thenReturn(Optional.of(reusedToken));
 
         Assertions.assertThrows(InvalidRefreshTokenException.class,
                 () -> refreshTokenService.rotate("reused-token"));
@@ -222,7 +297,7 @@ class RefreshTokenServiceTest {
         Claims oldClaims = mock(Claims.class);
         when(oldClaims.getId()).thenReturn(oldTokenId.toString());
         when(jwtService.parseRefreshToken("old-token")).thenReturn(oldClaims);
-        when(refreshTokenRepository.findByTokenId(oldTokenId)).thenReturn(Optional.of(oldToken));
+        when(refreshTokenRepository.findByTokenIdForUpdate(oldTokenId)).thenReturn(Optional.of(oldToken));
 
         Assertions.assertThrows(InvalidRefreshTokenException.class,
                 () -> refreshTokenService.rotate("old-token"));
@@ -237,7 +312,7 @@ class RefreshTokenServiceTest {
         Claims currentClaims = mock(Claims.class);
         when(currentClaims.getId()).thenReturn(currentTokenId.toString());
         when(jwtService.parseRefreshToken("current-token")).thenReturn(currentClaims);
-        when(refreshTokenRepository.findByTokenId(currentTokenId)).thenReturn(Optional.of(currentToken));
+        when(refreshTokenRepository.findByTokenIdForUpdate(currentTokenId)).thenReturn(Optional.of(currentToken));
 
         Assertions.assertThrows(InvalidRefreshTokenException.class,
                 () -> refreshTokenService.rotate("current-token"));
@@ -268,7 +343,7 @@ class RefreshTokenServiceTest {
         when(oldClaims.getId()).thenReturn(tokenId.toString());
         when(oldClaims.getSubject()).thenReturn(String.valueOf(user.getId()));
         when(jwtService.parseRefreshToken(oldRawToken)).thenReturn(oldClaims);
-        when(refreshTokenRepository.findByTokenId(tokenId)).thenReturn(Optional.of(stored));
+        when(refreshTokenRepository.findByTokenIdForUpdate(tokenId)).thenReturn(Optional.of(stored));
 
         String newRawToken = "new-refresh-token";
         when(jwtService.generateRefreshToken(eq(user), any(UUID.class))).thenReturn(newRawToken);

@@ -5,11 +5,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/network/api_client.dart';
 import '../../core/network/api_exception.dart';
 import '../../core/providers.dart';
+import '../../core/storage/offline_queue_store.dart';
 import '../../data/repositories/auth_repository.dart';
 import '../../models/auth_session.dart';
 import '../../models/user.dart';
 import '../../models/user_preferences.dart';
 import '../../theme/theme_controller.dart';
+import '../session/session_data_providers.dart';
 import 'auth_state.dart';
 
 final authRepositoryProvider = Provider<AuthRepository>(
@@ -31,6 +33,13 @@ class AuthController extends Notifier<AuthState> {
   @override
   AuthState build() {
     _wireApiClient();
+    // Punto único de limpieza: cualquier camino que termine la sesión (logout,
+    // refresh rechazado, sesión expirada) o cambie de dueño pasa por un cambio
+    // del id de usuario, así que ningún camino puede olvidarse de reiniciar los
+    // datos. `previous?.user?.id != next.user?.id` ignora `applyUser` (mismo id).
+    listenSelf((AuthState? previous, AuthState next) {
+      if (previous?.user?.id != next.user?.id) resetSessionData(ref.container);
+    });
     // Fire-and-forget: `build` no puede ser async; el estado se actualiza
     // cuando el bootstrap termina.
     unawaited(_bootstrap().whenComplete(() {
@@ -61,6 +70,7 @@ class AuthController extends Notifier<AuthState> {
     try {
       final AuthSession session = await _repo.refresh(refreshToken);
       await _persist(session);
+      await _discardForeignQueue(session.user.id);
       state = AuthState.authenticated(session.user);
     } on ApiException catch (e) {
       // Solo un rechazo del backend (401/403) invalida la sesión. Un timeout,
@@ -85,6 +95,7 @@ class AuthController extends Notifier<AuthState> {
       password: password,
     );
     await _persist(session);
+    await _discardForeignQueue(session.user.id);
     state = AuthState.authenticated(session.user);
   }
 
@@ -99,9 +110,13 @@ class AuthController extends Notifier<AuthState> {
       password: password,
     );
     await _persist(session);
+    await _discardForeignQueue(session.user.id);
     state = AuthState.authenticated(session.user);
   }
 
+  /// Cierre de sesión manual. Vacía la cola offline: la UI ya avisó al usuario
+  /// que lo no sincronizado se pierde (ver Ajustes). La expiración de sesión,
+  /// en cambio, conserva la cola y solo la descarta si entra otro usuario.
   Future<void> logout() async {
     final String? refreshToken =
         await ref.read(sessionStoreProvider).readRefreshToken();
@@ -113,7 +128,28 @@ class AuthController extends Notifier<AuthState> {
       }
     }
     await _clear();
+    await _runQueueCleanup((store) => store.clearAll());
     state = const AuthState.unauthenticated();
+  }
+
+  /// Si la cola quedó con pendientes de otro usuario (la sesión anterior
+  /// expiró sin cerrar sesión a mano), se borran antes de autenticar: nunca
+  /// deben sincronizarse ni quedar a la vista bajo otra cuenta. Las del mismo
+  /// usuario se conservan.
+  Future<void> _discardForeignQueue(int userId) =>
+      _runQueueCleanup((store) => store.clearExceptUser(userId));
+
+  /// La limpieza de la cola no debe impedir iniciar ni cerrar sesión. Además,
+  /// la cola ya filtra por `userId` al leer, así que un fallo acá no abre una
+  /// fuga: solo deja filas huérfanas que nadie sincroniza.
+  Future<void> _runQueueCleanup(
+    Future<void> Function(OfflineQueueStore store) action,
+  ) async {
+    try {
+      await action(ref.read(offlineQueueStoreProvider));
+    } catch (_) {
+      // Ver arriba: se ignora a propósito.
+    }
   }
 
   /// Reemplaza el usuario en el estado tras editar el perfil, sin tocar tokens.

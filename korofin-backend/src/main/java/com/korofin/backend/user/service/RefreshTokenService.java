@@ -6,12 +6,15 @@ import com.korofin.backend.user.exception.InvalidRefreshTokenException;
 import com.korofin.backend.user.repository.RefreshTokenRepository;
 import com.korofin.backend.common.security.JwtService;
 import io.jsonwebtoken.Claims;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.Optional;
@@ -37,9 +40,21 @@ public class RefreshTokenService {
     private final RefreshTokenRepository refreshTokenRepository;
     private final JwtService jwtService;
 
-    public RefreshTokenService(RefreshTokenRepository refreshTokenRepository, JwtService jwtService) {
+    private final Duration reuseGrace;
+
+    /**
+     * @param reuseGraceSeconds margen durante el cual presentar un token recién rotado se trata
+     *        como un reintento concurrente legítimo (401 sin revocar la familia)
+     */
+    @Autowired
+    public RefreshTokenService(
+            RefreshTokenRepository refreshTokenRepository,
+            JwtService jwtService,
+            @Value("${app.security.refresh-reuse-grace-seconds:10}") long reuseGraceSeconds
+    ) {
         this.refreshTokenRepository = refreshTokenRepository;
         this.jwtService = jwtService;
+        this.reuseGrace = Duration.ofSeconds(Math.max(0, reuseGraceSeconds));
     }
 
     @Transactional
@@ -73,10 +88,15 @@ public class RefreshTokenService {
      * Revoca el token presentado y emite uno nuevo para el mismo usuario, propagando
      * {@link RefreshToken#isRememberMe()} y {@link RefreshToken#getFamilyId()} del token guardado.
      */
-    @Transactional
+    // noRollbackFor: la revocación de familia por reuso (en resolveActiveToken) debe persistir aunque
+    // se lance InvalidRefreshTokenException; el proxy transaccional marcaría la transacción
+    // compartida como rollback-only si no. Los demás caminos que lanzan esa excepción no escriben.
+    @Transactional(noRollbackFor = InvalidRefreshTokenException.class)
     public RotationResult rotate(String rawToken) {
         RefreshToken stored = resolveActiveToken(rawToken);
-        stored.setRevokedAt(Instant.now());
+        Instant now = Instant.now();
+        stored.setRevokedAt(now);
+        stored.setRotatedAt(now);
         refreshTokenRepository.save(stored);
 
         boolean rememberMe = stored.isRememberMe();
@@ -116,17 +136,26 @@ public class RefreshTokenService {
         }
 
         UUID tokenId = UUID.fromString(tokenIdRaw);
-        Optional<RefreshToken> optionalToken = refreshTokenRepository.findByTokenId(tokenId);
+        // Bloqueo de fila: dos rotaciones simultáneas del mismo token se serializan y la segunda
+        // ve el token ya rotado en vez de emitir un segundo token.
+        Optional<RefreshToken> optionalToken = refreshTokenRepository.findByTokenIdForUpdate(tokenId);
         RefreshToken refreshToken = optionalToken.orElseThrow(
                 () -> new InvalidRefreshTokenException("Refresh token inválido")
         );
 
         if (refreshToken.getRevokedAt() != null) {
-            // El token en sí es válido (firma correcta, no expirado) pero ya fue rotado: que lo
-            // presenten de nuevo es indicio de robo/reuso, no un error transitorio del cliente. Se
-            // corta toda la familia (sesión) para forzar re-login del atacante y del dueño
-            // legítimo, en vez de devolver solo un 401 silencioso.
-            refreshTokenRepository.revokeAllActiveForFamily(refreshToken.getFamilyId(), Instant.now());
+            Instant now = Instant.now();
+            Instant rotatedAt = refreshToken.getRotatedAt();
+            if (rotatedAt != null && Duration.between(rotatedAt, now).compareTo(reuseGrace) < 0) {
+                // Rotado hace instantes: casi seguro un reintento legítimo concurrente (la app
+                // refrescó dos veces). Se rechaza igual, pero sin cerrar la sesión.
+                throw new InvalidRefreshTokenException("Refresh token ya rotado (dentro del margen de gracia)");
+            }
+            // Fuera del margen (o revocado por otra vía): el token es válido en firma/expiración
+            // pero ya no está vigente; presentarlo es indicio de robo/reuso. Se corta toda la
+            // familia (sesión) para forzar re-login del atacante y del dueño legítimo. El motivo
+            // real solo va al log: el cliente recibe el mismo 401 genérico (ver GlobalExceptionHandler).
+            refreshTokenRepository.revokeAllActiveForFamily(refreshToken.getFamilyId(), now);
             throw new InvalidRefreshTokenException("Refresh token reutilizado: se revocó toda la sesión");
         }
 

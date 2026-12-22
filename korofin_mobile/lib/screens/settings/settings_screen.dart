@@ -8,12 +8,14 @@ import '../../models/user_preferences.dart';
 import '../../state/auth/auth_controller.dart';
 import '../../state/lock/lock_controller.dart';
 import '../../state/notifications/notifications_controller.dart';
+import '../../state/offline_queue/offline_queue_repository_provider.dart';
 import '../../state/preferences/preferences_controller.dart';
 import '../../theme/app_spacing.dart';
 import '../../theme/app_text_styles.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/cards/glass_card.dart';
 import '../auth/error_notice.dart';
+import 'logout_pending_dialog.dart';
 
 /// Pantalla 15 — Configuración/Perfil: perfil editable, cambio de contraseña,
 /// preferencias de notificación, tema/moneda/idioma y cerrar sesión.
@@ -28,6 +30,23 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   bool _loggingOut = false;
 
   Future<void> _logout() async {
+    // Cerrar sesión vacía la cola offline: si hay pendientes, avisar antes.
+    // Se cuenta directo contra el almacén (no contra el estado del banner, que
+    // puede estar desactualizado).
+    final int? userId = ref.read(authControllerProvider).user?.id;
+    int pending = 0;
+    if (userId != null) {
+      try {
+        pending =
+            await ref.read(offlineQueueRepositoryProvider).pendingCount(userId);
+      } catch (_) {
+        // Sin poder leer la cola no se bloquea el cierre de sesión.
+      }
+    }
+    if (pending > 0) {
+      if (!mounted) return;
+      if (!await confirmLogoutWithPending(context, pending)) return;
+    }
     setState(() => _loggingOut = true);
     await ref.read(authControllerProvider.notifier).logout();
   }
