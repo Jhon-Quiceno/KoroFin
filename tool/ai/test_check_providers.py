@@ -164,5 +164,19 @@ class SalidaLimpiaTest(unittest.TestCase):
         self.assertIn("No hay proveedores configurados", buf.getvalue())
 
 
+class DiagnosticoClaveTest(unittest.TestCase):
+    def test_no_revela_la_clave_y_detecta_rarezas(self):
+        d = cp.diagnosticar_clave("oc_sk_ABCDEF123456", "oc_sk_")
+        self.assertIn("longitud=18", d)
+        self.assertIn("sin rarezas", d)
+        self.assertNotIn("ABCDEF", d)
+
+    def test_detecta_truncada_y_espacios(self):
+        d = cp.diagnosticar_clave(' "oc_sk_3ee8... ', "oc_sk_")
+        self.assertIn("TRUNCADA", d)
+        self.assertIn("comillas", d)
+        self.assertIn("extremos", d)
+
+
 if __name__ == "__main__":
     unittest.main()
