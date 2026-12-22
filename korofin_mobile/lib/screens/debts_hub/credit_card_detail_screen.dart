@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/network/api_exception.dart';
+import '../../core/format/amount_input_formatter.dart';
 import '../../data/formatters.dart';
 import '../../models/credit_card.dart';
 import '../../state/cards/cards_controller.dart';
@@ -329,6 +330,7 @@ class _PurchaseDialogState extends State<_PurchaseDialog> {
             controller: _amount,
             keyboardType:
               const TextInputType.numberWithOptions(decimal: true),
+            inputFormatters: const [AmountInputFormatter()],
             autofocus: true,
             decoration: const InputDecoration(labelText: 'Monto'),
           ),
@@ -364,7 +366,7 @@ class _PurchaseDialogState extends State<_PurchaseDialog> {
             child: const Text('Cancelar')),
         FilledButton(
           onPressed: () {
-            final double amount = AppFormatters.parseAmount(_amount.text) ??
+            final double amount = parseFormattedAmount(_amount.text) ??
                 0;
             if (amount <= 0) return;
             Navigator.of(context).pop(_PurchaseInput(
@@ -390,6 +392,7 @@ Future<double?> _amountDialog(BuildContext context, String title) {
         controller: controller,
         keyboardType:
               const TextInputType.numberWithOptions(decimal: true),
+        inputFormatters: const [AmountInputFormatter()],
         autofocus: true,
         decoration: const InputDecoration(labelText: 'Monto'),
       ),
@@ -399,7 +402,7 @@ Future<double?> _amountDialog(BuildContext context, String title) {
             child: const Text('Cancelar')),
         FilledButton(
           onPressed: () {
-            final double amount = AppFormatters.parseAmount(controller.text) ??
+            final double amount = parseFormattedAmount(controller.text) ??
                 0;
             if (amount > 0) Navigator.of(context).pop(amount);
           },

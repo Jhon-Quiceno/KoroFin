@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/format/amount_input_formatter.dart';
 import '../../data/formatters.dart';
 import '../../models/debt.dart';
 import '../../theme/app_spacing.dart';
@@ -43,7 +44,7 @@ class _NewDebtSheetState extends State<_NewDebtSheet> {
       TextEditingController(text: widget.initial?.name ?? '');
   late final TextEditingController _total = TextEditingController(
     text: widget.initial != null
-        ? AppFormatters.amountInput(widget.initial!.totalAmount)
+        ? amountFieldText(widget.initial!.totalAmount)
         : '',
   );
   late final TextEditingController _interest = TextEditingController(
@@ -65,7 +66,7 @@ class _NewDebtSheetState extends State<_NewDebtSheet> {
   void _submit() {
     final String name = _name.text.trim();
     final double total =
-        AppFormatters.parseAmount(_total.text) ?? 0;
+        parseFormattedAmount(_total.text) ?? 0;
     if (name.isEmpty) {
       setState(() => _error = 'Ingresá un nombre.');
       return;
@@ -107,6 +108,7 @@ class _NewDebtSheetState extends State<_NewDebtSheet> {
                 controller: _total,
                 keyboardType:
               const TextInputType.numberWithOptions(decimal: true),
+                inputFormatters: const [AmountInputFormatter()],
                 decoration: const InputDecoration(labelText: 'Monto total'),
               ),
               const SizedBox(height: AppSpacing.md),

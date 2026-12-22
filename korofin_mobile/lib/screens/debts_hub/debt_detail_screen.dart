@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/network/api_exception.dart';
+import '../../core/format/amount_input_formatter.dart';
 import '../../data/formatters.dart';
 import '../../models/debt.dart';
 import '../../state/debts/debts_controller.dart';
@@ -325,6 +326,7 @@ Future<({double amount, String? text})?> _amountDialog(
             controller: amountController,
             keyboardType:
               const TextInputType.numberWithOptions(decimal: true),
+            inputFormatters: const [AmountInputFormatter()],
             autofocus: true,
             decoration: const InputDecoration(labelText: 'Monto'),
           ),
@@ -341,7 +343,7 @@ Future<({double amount, String? text})?> _amountDialog(
             child: const Text('Cancelar')),
         FilledButton(
           onPressed: () {
-            final double amount = AppFormatters.parseAmount(amountController.text) ??
+            final double amount = parseFormattedAmount(amountController.text) ??
                 0;
             if (amount <= 0) return;
             Navigator.of(context).pop((
