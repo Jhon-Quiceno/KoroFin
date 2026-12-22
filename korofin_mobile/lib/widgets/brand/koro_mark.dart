@@ -2,8 +2,9 @@ import 'package:flutter/material.dart';
 
 import '../../theme/app_colors.dart';
 
-/// Símbolo de KoroFin: una moneda repartida por una K. Las tres piezas de la
-/// moneda van en [color] y la cuña de la derecha en [accentColor].
+/// Símbolo de KoroFin: una K de trazo grueso y puntas redondas cuya "moneda"
+/// (el valor que crece) flota arriba a la derecha. La K va en [color] y la
+/// moneda en [accentColor].
 ///
 /// Se dibuja con un [CustomPainter] a partir de la misma geometría del SVG
 /// maestro (`design/identidad/korofin-symbol.svg`, lienzo de 256), así que
@@ -52,36 +53,28 @@ class _KoroMarkPainter extends CustomPainter {
   final Color color;
   final Color accentColor;
 
-  static const Radius _r = Radius.circular(112);
-
   @override
   void paint(Canvas canvas, Size size) {
     canvas.scale(size.width / 256, size.height / 256);
 
-    final Path coin = Path()
-      // Pieza izquierda.
-      ..moveTo(83, 25.44)
-      ..arcToPoint(const Offset(83, 230.56), radius: _r, clockwise: false)
-      ..close()
-      // Pieza superior derecha.
-      ..moveTo(101, 19.3)
-      ..arcToPoint(const Offset(184.8, 31.47), radius: _r)
-      ..lineTo(101, 115.27)
-      ..close()
-      // Pieza inferior derecha.
-      ..moveTo(101, 236.7)
-      ..arcToPoint(const Offset(184.8, 224.53), radius: _r, clockwise: false)
-      ..lineTo(101, 140.73)
-      ..close();
+    // Tallo y brazos de la K: un solo trazo con puntas y uniones redondas.
+    final Path k = Path()
+      ..moveTo(67, 57)
+      ..lineTo(67, 217)
+      ..moveTo(143, 89)
+      ..lineTo(95, 137)
+      ..lineTo(171, 213);
+    canvas.drawPath(
+      k,
+      Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 36
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round,
+    );
 
-    final Path wedge = Path()
-      ..moveTo(113.73, 128)
-      ..lineTo(199.74, 41.99)
-      ..arcToPoint(const Offset(199.74, 214.01), radius: _r)
-      ..close();
-
-    canvas.drawPath(coin, Paint()..color = color);
-    canvas.drawPath(wedge, Paint()..color = accentColor);
+    canvas.drawCircle(const Offset(181, 51), 26, Paint()..color = accentColor);
   }
 
   @override
