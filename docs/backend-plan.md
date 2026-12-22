@@ -438,6 +438,18 @@ migrarlo tal cual a la nueva ubicación de paquetes (`service/ai/*`, con el cat�
   `/api/statement-imports/preview`; regla `ai-operator`, un balde por ruta y usuario) y la emisión de
   códigos de vínculo de Telegram (`link-code`), todas por IP+userId. Pendiente: un presupuesto
   *mensual* por usuario para esas rutas, como el del chat.
+  **IP real detrás de proxy:** `app.rate-limit.trusted-proxy-hops` (0 en base/local/tests, 1 en el
+  perfil `prod`; env `RATE_LIMIT_TRUSTED_PROXY_HOPS`) indica cuántos proxies de confianza hay
+  delante; se usa la entrada `n`-ésima desde la derecha de `X-Forwarded-For` (nunca la primera, que
+  controla el cliente) y cualquier valor ausente/inválido cae a `remoteAddr`. Solo es seguro si el
+  servicio no es alcanzable sin pasar por el proxy; `CF-Connecting-IP` requiere activar
+  `app.rate-limit.trust-cf-connecting-ip`. Las IPv6 se canonizan y `InMemoryRateLimiter` purga baldes
+  vencidos y tiene un tope duro (10 000 claves, luego baldes de desborde compartidos).
+  **Refresh tokens:** reusar un token ya rotado revoca la familia (401 genérico idéntico en todos los
+  fallos), salvo dentro del margen de gracia `app.security.refresh-reuse-grace-seconds` (10 s, env
+  `REFRESH_REUSE_GRACE_SECONDS`) tras una rotación, que se trata como reintento concurrente legítimo
+  (401 sin revocar). La rotación bloquea la fila (`SELECT ... FOR UPDATE`) y `rotated_at` (V9)
+  distingue rotación de logout.
   Clave de env: `RATE_LIMIT_<REGLA>_MAX_REQUESTS` / `_WINDOW_SECONDS`, todas con default razonable
   si no se configuran.
 - **Hallazgo verificado sobre el historial reciente (commit `1ca2b63`):** `RATE_LIMIT_RECEIPT_SCAN_*`
