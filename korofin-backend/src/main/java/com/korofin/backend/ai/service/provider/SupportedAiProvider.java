@@ -13,11 +13,11 @@ import java.util.Optional;
  */
 public enum SupportedAiProvider {
 
-    // "meta/llama-3.2-11b-vision-instruct" es multimodal y sirve para texto y para imagen, por eso
-    // el 3er argumento repite el 2do. Reemplaza a "meta/llama-3.1-70b-instruct" y a
-    // "nvidia/nemotron-nano-12b-v2-vl", que NVIDIA dio de baja el 2026-08-26: pedirlos hoy
+    // Ambos son "Free Endpoint" de NVIDIA: "nvidia/nemotron-3-ultra-550b-a55b" para texto y
+    // "nvidia/nemotron-3.5-super-vl-120b-a12b" (multimodal) para imagen. Reemplazan a
+    // "meta/llama-3.2-11b-vision-instruct", que NVIDIA dio de baja el 2026-11-05: pedirlo hoy
     // devuelve HTTP 410 Gone.
-    NVIDIA("https://integrate.api.nvidia.com/v1", "meta/llama-3.2-11b-vision-instruct", "meta/llama-3.2-11b-vision-instruct"),
+    NVIDIA("https://integrate.api.nvidia.com/v1", "nvidia/nemotron-3-ultra-550b-a55b", "nvidia/nemotron-3.5-super-vl-120b-a12b"),
     // Endpoint OpenAI-compatible oficial de Gemini (no la API nativa de Google). "gemini-3.5-flash"
     // es multimodal: el mismo modelo sirve para texto y para imagen, por eso el 3er argumento
     // repite el 2do.

@@ -17,4 +17,14 @@ class SupportedAiProviderTest {
         Assertions.assertEquals("https://opencode.ai/inference/openai/v1", SupportedAiProvider.OPENCODE.baseUrl());
         Assertions.assertEquals("deepseek-v4.1-flash-free", SupportedAiProvider.OPENCODE.defaultModel());
     }
+
+    /**
+     * El modelo por defecto anterior de NVIDIA ("meta/llama-3.2-11b-vision-instruct") se retiró
+     * el 2026-11-05 y devuelve 410 Gone.
+     */
+    @Test
+    void nvidiaShouldDefaultToItsCurrentFreeEndpointModels() {
+        Assertions.assertEquals("nvidia/nemotron-3-ultra-550b-a55b", SupportedAiProvider.NVIDIA.defaultModel());
+        Assertions.assertEquals("nvidia/nemotron-3.5-super-vl-120b-a12b", SupportedAiProvider.NVIDIA.defaultVisionModel());
+    }
 }
