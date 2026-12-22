@@ -192,7 +192,15 @@ PROMPT_RECIBO = ("Lee este recibo y responde en una sola linea con el comercio y
 def cargar_imagen_data_uri(ruta):
     """Lee una imagen y la devuelve como data URI. PNG/JPEG/WEBP pasan tal cual; otros
     formatos (p. ej. AVIF) se convierten a JPEG con Pillow, que es opcional."""
-    ruta = Path(ruta)
+    base = Path(__file__).resolve().parents[2]
+    candidata = Path(ruta)
+    ruta = (candidata if candidata.is_absolute() else base / candidata).resolve()
+    # Solo se leen imagenes dentro del repositorio: evita que una ruta arbitraria
+    # (../../..) lea cualquier archivo del equipo.
+    if not ruta.is_relative_to(base):
+        raise SystemExit("La imagen debe estar dentro del repositorio (%s)." % base)
+    if not ruta.is_file():
+        raise SystemExit("No existe la imagen: %s" % ruta)
     crudo = ruta.read_bytes()
     tipos = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp"}
     tipo = tipos.get(ruta.suffix.lower())
