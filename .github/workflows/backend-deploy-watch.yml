@@ -1,0 +1,52 @@
+# Acompaña cada despliegue de Render hasta que la versión nueva responde.
+#
+# Existe por la caída del 2026-12-23: Render suspende el servicio gratuito tras 15 min sin tráfico
+# INCLUSO a mitad de un despliegue. Ese día mató la instancia nueva mientras arrancaba y volvió a
+# levantar la anterior, que ya no era compatible con la base migrada (~35 min de caída). Además
+# llegó a marcar el despliegue como "live" sirviendo todavía el código viejo.
+#
+# Por eso este workflow hace dos cosas:
+#   1. Mantiene tráfico constante, así el servicio no se duerme durante el despliegue.
+#   2. Compara el commit publicado (/api/version) con el que se acaba de subir y FALLA si en 20 min
+#      no coincide, para que GitHub avise por correo.
+
+name: Backend Deploy Watch
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: backend-deploy-watch
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  watch:
+    name: esperar la version nueva en Render
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Mantener trafico y comprobar el commit publicado
+        run: |
+          esperado="${GITHUB_SHA::7}"
+          url=https://korofin-backend.onrender.com/api/version
+          fin=$((SECONDS + 1200))
+          ultimo=""
+          while [ "$SECONDS" -lt "$fin" ]; do
+            cuerpo=$(curl -s --max-time 20 "$url" || true)
+            publicado=$(printf '%s' "$cuerpo" | sed -n 's/.*"commit":"\([0-9a-f]*\)".*/\1/p')
+            if [ "$publicado" != "$ultimo" ]; then
+              echo "$(date -u +%T) publicado=${publicado:-sin respuesta}"
+              ultimo="$publicado"
+            fi
+            if [ "$publicado" = "$esperado" ]; then
+              echo "Version $esperado en linea."
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::Tras 20 min Render no sirve $esperado (publicado: ${ultimo:-sin respuesta}). Revisa el despliegue."
+          exit 1

@@ -32,9 +32,10 @@ public enum SupportedAiProvider {
     // responde. El de visión se cambia porque el nemotron-nano-12b-v2-vl que usaba antes fue dado
     // de baja junto con la variante de NVIDIA.
     OPENROUTER("https://openrouter.ai/api/v1", "nvidia/nemotron-3-nano-30b-a3b", "inclusionai/ling-3.0-flash-vl"),
-    // Groq no expone modelos de visión en su catálogo OpenAI-compatible, de ahí el null.
+    // Visión con "qwen/qwen3.8-27b": leyó bien comercio y total de un recibo de prueba en 0,6 s
+    // (tool/ai/check_providers.py, 2026-12-23). Es el respaldo de Gemini al escanear recibos.
     // "llama-3.3-70b-versatile" ya no está disponible (404).
-    GROQ("https://api.groq.com/openai/v1", "openai/gpt-oss-120b", null);
+    GROQ("https://api.groq.com/openai/v1", "openai/gpt-oss-120b", "qwen/qwen3.8-27b");
 
     private final String baseUrl;
     private final String defaultModel;
@@ -65,8 +66,8 @@ public enum SupportedAiProvider {
      * @return el modelo usado para llamadas con imagen (ver
      *         {@code AiChatOrchestrator#completeVision}) cuando el operador no fija un
      *         {@code vision-model} explícito, o {@code null} si este proveedor no tiene un modelo
-     *         de visión conocido en el catálogo. Solo NVIDIA, GEMINI y OPENROUTER tienen un valor
-     *         no nulo hoy; {@code completeVision} recorre cada proveedor habilitado en orden de
+     *         de visión conocido en el catálogo. Solo OPENCODE no tiene
+     *         ninguno hoy; {@code completeVision} recorre cada proveedor habilitado en orden de
      *         prioridad y salta cualquiera cuyo valor acá sea {@code null}/vacío.
      */
     public String defaultVisionModel() {

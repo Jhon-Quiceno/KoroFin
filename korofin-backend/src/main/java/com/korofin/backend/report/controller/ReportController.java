@@ -1,5 +1,6 @@
 package com.korofin.backend.report.controller;
 
+import com.korofin.backend.common.util.CsvWriter;
 import com.korofin.backend.report.dto.MonthlyReportResponse;
 import com.korofin.backend.report.dto.MovementResponse;
 import com.korofin.backend.report.service.ReportService;
@@ -18,19 +19,11 @@ import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.List;
 import java.util.Locale;
-import java.util.stream.Collectors;
 
 /**
  * Endpoints REST de reportes del usuario actual.
  *
- * <p>{@link #export} escribe el CSV a mano (sin librería de terceros), replicando tal cual las dos
- * protecciones de seguridad del backend viejo (ver docs/backend-plan.md sección 7):
- * <ul>
- *   <li>Escapado RFC4180 estándar (comillas dobladas cuando el valor tiene coma/comilla/salto de línea).</li>
- *   <li><b>Neutralización de CSV injection (CWE-1236):</b> si un campo empieza con {@code =}, {@code +},
- *       {@code -} o {@code @}, se le antepone una comilla simple — de lo contrario Excel/Sheets
- *       podría interpretar el campo como una fórmula ejecutable al abrir el CSV exportado.</li>
- * </ul>
+ * <p>{@link #export} escribe el CSV con {@link CsvWriter}, que escapa los campos y neutraliza fórmulas.
  */
 @RestController
 @RequestMapping("/api/reports")
@@ -95,10 +88,11 @@ public class ReportController {
         return "attachment; filename=\"" + filename + "\"";
     }
 
-    private void writeCsv(List<MovementResponse> movements, Writer writer) throws IOException {
-        writeCsvRow(writer, CSV_HEADER);
+    private static void writeCsv(List<MovementResponse> movements, Writer writer) throws IOException {
+        CsvWriter csv = new CsvWriter(writer);
+        csv.writeRow(CSV_HEADER);
         for (MovementResponse movement : movements) {
-            writeCsvRow(writer, List.of(
+            csv.writeRow(List.of(
                     movement.date().toString(),
                     movement.type().name(),
                     movement.description() == null ? "" : movement.description(),
@@ -107,34 +101,5 @@ public class ReportController {
             ));
         }
         writer.flush();
-    }
-
-    private void writeCsvRow(Writer writer, List<String> fields) throws IOException {
-        writer.write(fields.stream().map(this::escapeCsvField).collect(Collectors.joining(",")));
-        writer.write("\r\n");
-    }
-
-    /** Aplica primero la neutralización CWE-1236 y después el escapado RFC4180 estándar. */
-    private String escapeCsvField(String rawValue) {
-        String value = neutralizeFormulaInjection(rawValue == null ? "" : rawValue);
-        if (value.contains(",") || value.contains("\"") || value.contains("\n") || value.contains("\r")) {
-            return "\"" + value.replace("\"", "\"\"") + "\"";
-        }
-        return value;
-    }
-
-    /**
-     * Neutralización de CSV injection (CWE-1236): un campo que empieza con {@code =}, {@code +},
-     * {@code -} o {@code @} se antepone con una comilla simple, para que Excel/Sheets lo trate
-     * siempre como texto literal en vez de interpretarlo como el inicio de una fórmula ejecutable.
-     */
-    private static String neutralizeFormulaInjection(String value) {
-        if (!value.isEmpty()) {
-            char first = value.charAt(0);
-            if (first == '=' || first == '+' || first == '-' || first == '@') {
-                return "'" + value;
-            }
-        }
-        return value;
     }
 }
