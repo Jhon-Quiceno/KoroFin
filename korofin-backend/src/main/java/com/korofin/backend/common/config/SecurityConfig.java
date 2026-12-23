@@ -60,7 +60,10 @@ public class SecurityConfig {
                     "/v3/api-docs/**",
                     "/swagger-ui/**",
                     "/swagger-ui.html",
-                    "/actuator/health"
+                    "/actuator/health",
+                    // Liveness no consulta la base de datos: lo usa el ping externo que mantiene
+                    // despierto el backend sin encender Neon.
+                    "/actuator/health/liveness"
                 ).permitAll()
                 // Sin JWT a propósito: n8n es servidor-a-servidor y no tiene sesión de usuario.
                 // Su propia seguridad la aplica TelegramWebhookFilter (secreto compartido), no
