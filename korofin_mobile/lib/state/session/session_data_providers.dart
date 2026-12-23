@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../accounts/accounts_controller.dart';
 import '../ai/ai_controller.dart';
+import '../budgets/budgets_controller.dart';
 import '../cards/cards_controller.dart';
 import '../categories/categories_controller.dart';
 import '../dashboard/dashboard_controller.dart';
@@ -30,6 +31,7 @@ final Map<String, ProviderOrFamily> sessionDataProviders =
   'aiProvidersStatusProvider': aiProvidersStatusProvider,
   'latestInsightProvider': latestInsightProvider,
   'assistantProvider': assistantProvider,
+  'budgetsProvider': budgetsProvider,
   'cardsProvider': cardsProvider,
   'cardDetailProvider': cardDetailProvider,
   'cardInstallmentsProvider': cardInstallmentsProvider,
@@ -58,6 +60,7 @@ const Map<String, String> sessionIndependentProviders = <String, String>{
   'statementRepositoryProvider': 'repositorio sin estado',
   'reportRepositoryProvider': 'repositorio sin estado',
   'recurringPaymentRepositoryProvider': 'repositorio sin estado',
+  'budgetRepositoryProvider': 'repositorio sin estado',
   'cardRepositoryProvider': 'repositorio sin estado',
   'notificationRepositoryProvider': 'repositorio sin estado',
   'userRepositoryProvider': 'repositorio sin estado',

@@ -9,11 +9,13 @@ import '../../data/formatters.dart';
 import '../../models/account.dart';
 import '../../models/ai.dart';
 import '../../models/analysis.dart';
+import '../../models/budget.dart';
 import '../../models/debt.dart';
 import '../../models/recurring_payment.dart';
 import '../../state/accounts/accounts_controller.dart';
 import '../../state/ai/ai_controller.dart';
 import '../../state/auth/auth_controller.dart';
+import '../../state/budgets/budgets_controller.dart';
 import '../../state/dashboard/dashboard_controller.dart';
 import '../../state/debts/debts_controller.dart';
 import '../../state/recurring/recurring_controller.dart';
@@ -51,6 +53,7 @@ class DashboardScreen extends ConsumerWidget {
             const <RecurringPayment>[];
 
     final List<Account>? accounts = ref.watch(accountsProvider).valueOrNull;
+    final List<Budget>? budgets = ref.watch(budgetsProvider).valueOrNull;
 
     return Scaffold(
       body: Column(
@@ -76,6 +79,7 @@ class DashboardScreen extends ConsumerWidget {
                 onRefresh: () async {
                   ref.invalidate(latestInsightProvider);
                   ref.invalidate(accountsProvider);
+                  ref.invalidate(budgetsProvider);
                   await ref.read(dashboardProvider.notifier).refresh();
                 },
                 child: _DashboardBody(
@@ -84,6 +88,7 @@ class DashboardScreen extends ConsumerWidget {
                   debts: debts,
                   services: services,
                   accounts: accounts,
+                  budgets: budgets,
                 ),
               ),
             ),
@@ -105,6 +110,7 @@ class _DashboardBody extends StatelessWidget {
     this.debts = const <Debt>[],
     this.services = const <RecurringPayment>[],
     this.accounts,
+    this.budgets,
   });
 
   final DashboardData data;
@@ -114,6 +120,7 @@ class _DashboardBody extends StatelessWidget {
 
   /// `null` mientras cargan o si fallaron: la tarjeta se muestra sin cifra.
   final List<Account>? accounts;
+  final List<Budget>? budgets;
 
   /// Deuda a destacar: la no saldada que vence primero (o, sin fechas, la de
   /// mayor saldo pendiente).
@@ -129,6 +136,54 @@ class _DashboardBody extends StatelessWidget {
       return b.remainingAmount.compareTo(a.remainingAmount);
     });
     return open.first;
+  }
+
+  Widget _accountsCard(BuildContext context) {
+    final List<Account>? list = accounts;
+    final bool hasTotal = list != null && list.isNotEmpty;
+    return _ShortcutCard(
+      label: 'CUENTAS Y AHORROS',
+      text: hasTotal
+          ? AppFormatters.currency(activeAccountsTotal(list))
+          : list == null
+              ? 'Ver tus cuentas'
+              : 'Registra tu efectivo, banco o ahorros',
+      isFigure: hasTotal,
+      onTap: () => context.push('/accounts'),
+    );
+  }
+
+  Widget _budgetsCard(BuildContext context) {
+    final koro = context.koroColors;
+    final List<Budget> list = budgets ?? const <Budget>[];
+    int count(BudgetLevel level) => list.where((b) => b.level == level).length;
+    final int exceeded = count(BudgetLevel.exceeded);
+    final int warning = count(BudgetLevel.warning);
+    final (String text, Color color) = budgets == null
+        ? ('Ver tus presupuestos', koro.foreground)
+        : list.isEmpty
+            ? ('Ponle un tope mensual a tus gastos', koro.foreground)
+            : exceeded > 0
+                ? (
+                    exceeded == 1
+                        ? '1 categoría en su límite'
+                        : '$exceeded categorías en su límite',
+                    koro.danger
+                  )
+                : warning > 0
+                    ? (
+                        warning == 1
+                            ? '1 categoría cerca del límite'
+                            : '$warning categorías cerca del límite',
+                        koro.warning
+                      )
+                    : ('Vas dentro de lo previsto', koro.success);
+    return _ShortcutCard(
+      label: 'PRESUPUESTOS',
+      text: text,
+      color: color,
+      onTap: () => context.push('/budgets'),
+    );
   }
 
   List<RecurringPayment> get _dueServices =>
@@ -181,10 +236,9 @@ class _DashboardBody extends StatelessWidget {
           const SizedBox(height: AppSpacing.section),
           _CashFlowCard(income: s.totalIncome, expense: s.totalExpense),
           const SizedBox(height: AppSpacing.lg),
-          _AccountsCard(
-            accounts: accounts,
-            onTap: () => context.push('/accounts'),
-          ),
+          _accountsCard(context),
+          const SizedBox(height: AppSpacing.lg),
+          _budgetsCard(context),
           if (_featuredDebt != null) ...[
             const SizedBox(height: AppSpacing.xxxl),
             _AlertCard(
@@ -336,17 +390,26 @@ class _SectionLabel extends StatelessWidget {
       );
 }
 
-/// Acceso a Cuentas y ahorros con el total disponible.
-class _AccountsCard extends StatelessWidget {
-  const _AccountsCard({required this.accounts, required this.onTap});
+/// Acceso a una sección con su estado resumido en una línea.
+class _ShortcutCard extends StatelessWidget {
+  const _ShortcutCard({
+    required this.label,
+    required this.text,
+    required this.onTap,
+    this.isFigure = false,
+    this.color,
+  });
 
-  final List<Account>? accounts;
+  final String label;
+  final String text;
   final VoidCallback onTap;
+  final bool isFigure;
+  final Color? color;
 
   @override
   Widget build(BuildContext context) {
     final koro = context.koroColors;
-    final List<Account>? list = accounts;
+    final Color textColor = color ?? koro.foreground;
     return GlassCard(
       onTap: onTap,
       child: Row(
@@ -355,17 +418,12 @@ class _AccountsCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const _SectionLabel('CUENTAS Y AHORROS'),
+                _SectionLabel(label),
                 const SizedBox(height: AppSpacing.sm),
-                if (list == null)
-                  Text('Ver tus cuentas',
-                      style: AppTextStyles.bodyLarge(koro.foreground))
-                else if (list.isEmpty)
-                  Text('Registra tu efectivo, banco o ahorros',
-                      style: AppTextStyles.bodyLarge(koro.foreground))
-                else
-                  Text(AppFormatters.currency(activeAccountsTotal(list)),
-                      style: AppTextStyles.numericData(koro.foreground)),
+                Text(text,
+                    style: isFigure
+                        ? AppTextStyles.numericData(textColor)
+                        : AppTextStyles.bodyLarge(textColor)),
               ],
             ),
           ),

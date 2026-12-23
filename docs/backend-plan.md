@@ -298,6 +298,9 @@ Diseño de producto en `docs/plan-evolucion.md`; esta sección documenta lo impl
   (`savedInAccounts`) cuando el usuario tiene alguna, y si no, ingresos menos gastos; va acotada a
   ±9999,99 %. El contexto de IA incluye cuentas, metas y tarjetas, sin banco ni dígitos.
   `DuplicateDetector` reconoce por monto y fecha los movimientos ligados y los traspasos propios.
+- **Presupuestos (`budget`, V13, fase 5):** `GET /api/budgets`, `PUT` y `DELETE
+  /api/budgets/{categoryId}`. Uno por categoría de gasto y el mismo todos los meses; el avance se
+  calcula de los gastos del mes. `BudgetAlertListener` avisa al 80 % y al 100 % al crear un gasto.
 - **Anular (V11):** `POST /api/expenses/{id}/void` y `POST /api/incomes/{id}/void` borran el
   movimiento y revierten el saldo del libro con un asiento inverso fechado como el original
   (cuenta: `REVERSAL_IN`/`REVERSAL_OUT`; deuda: un cargo; tarjeta: `REVERSAL` por el monto más el

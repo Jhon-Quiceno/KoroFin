@@ -7,6 +7,7 @@ import '../screens/assistant/assistant_screen.dart';
 import '../screens/auth/biometric_lock_screen.dart';
 import '../screens/auth/login_screen.dart';
 import '../screens/auth/register_screen.dart';
+import '../screens/budgets/budgets_screen.dart';
 import '../screens/categories/categories_screen.dart';
 import '../screens/dashboard/dashboard_screen.dart';
 import '../screens/debts_hub/debts_hub_screen.dart';
@@ -110,6 +111,7 @@ final goRouterProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => const NequiCapturePermissionScreen(),
       ),
       GoRoute(path: '/accounts', builder: (context, state) => const AccountsScreen()),
+      GoRoute(path: '/budgets', builder: (context, state) => const BudgetsScreen()),
       GoRoute(path: '/categories', builder: (context, state) => const CategoriesScreen()),
       GoRoute(path: '/import-statement', builder: (context, state) => const ImportStatementScreen()),
       GoRoute(path: '/reports', builder: (context, state) => const ReportsScreen()),
