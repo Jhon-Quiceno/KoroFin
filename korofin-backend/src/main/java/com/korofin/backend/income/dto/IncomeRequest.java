@@ -40,7 +40,7 @@ public record IncomeRequest(
 
     /**
      * Constructor de ingreso sin cuenta: lo usan los llamadores que nunca lo asocian a una cuenta
-     * (Telegram, importación de extractos).
+     * (importación de extractos).
      */
     public IncomeRequest(BigDecimal amount, String description, LocalDate date, Long categoryId) {
         this(amount, description, date, categoryId, null);

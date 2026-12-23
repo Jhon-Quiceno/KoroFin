@@ -58,7 +58,7 @@ public record ExpenseRequest(
 
     /**
      * Constructor de gasto manual, sin vínculos: lo usan los llamadores que nunca asocian el gasto
-     * a una tarjeta o deuda (Telegram, importación de extractos).
+     * a una tarjeta o deuda (importación de extractos).
      */
     public ExpenseRequest(
             BigDecimal amount,

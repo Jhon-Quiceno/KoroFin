@@ -10,13 +10,13 @@ import java.util.Locale;
 
 /**
  * Ruta canónica de un request, solo para <b>decidir</b> qué regla de seguridad aplica
- * ({@link RateLimitFilter}, {@link TelegramWebhookFilter}).
+ * ({@link RateLimitFilter}).
  *
  * <p>Por qué existe: {@code request.getRequestURI()} devuelve la ruta tal como llegó, sin decodificar,
  * mientras que el enrutamiento de Spring MVC y el matcher de Spring Security trabajan con la ruta
  * ya decodificada. Una grafía distinta de la misma ruta (por ejemplo {@code /api/users/%6Cogin}, que
  * decodifica a {@code /api/users/login}) llegaba al mismo handler pero no coincidía con la comparación
- * exacta de los filtros, y se saltaba el límite de intentos o el secreto del webhook.
+ * exacta de los filtros, y se saltaba el límite de intentos.
  *
  * <p>La canonicalización es deliberadamente <b>más amplia</b> que la de Spring: decodifica
  * porcentajes, descarta parámetros de ruta ({@code ;x=1}), segmentos vacíos, {@code .} y {@code ..},

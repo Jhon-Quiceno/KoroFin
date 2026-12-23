@@ -87,7 +87,6 @@ jobs:
           APP_JOBS_INACTIVITY_REMINDER_CRON: "0 0 9 * * *"
           APP_JOBS_MONTH_END_PREDICTION_CRON: "0 30 8 * * *"
           APP_JOBS_CARD_CYCLE_CLOSE_CRON: "0 0 6 * * *"
-          TELEGRAM_WEBHOOK_SECRET: "${{ secrets.TELEGRAM_WEBHOOK_SECRET }}"
           EOF
 
       - name: Deploy to Cloud Run (production)

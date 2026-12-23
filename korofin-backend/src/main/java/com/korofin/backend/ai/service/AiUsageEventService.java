@@ -27,7 +27,7 @@ import java.util.Map;
  * <p>{@link #record} lo llama directamente un futuro llamador que no pasa por telemetría por
  * intento (p. ej. una extracción de extracto bancario de una fase posterior). Cada otra
  * funcionalidad de IA de este dominio ({@code AiChatService}, {@code AiCategorizationService},
- * {@code AiInsightService}, {@code FinancialSummaryQueryService}, {@code ReceiptExtractionService})
+ * {@code AiInsightService}, {@code ReceiptExtractionService})
  * en cambio pasa un {@code AiCallContext} a
  * {@code AiChatOrchestrator#complete}/{@code completeVision}, que llama a {@link #recordAttempt}
  * por su cuenta para cada intento en su ciclo de failover. Ambos métodos deliberadamente se tragan

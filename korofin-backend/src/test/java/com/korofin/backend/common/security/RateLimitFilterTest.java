@@ -22,7 +22,7 @@ import static org.mockito.Mockito.verify;
  */
 class RateLimitFilterTest {
 
-    private final RateLimitFilter filter = new RateLimitFilter(2, 60, 2, 60, 2, 60, 2, 60, 2, 60, 2, 60, 0, false);
+    private final RateLimitFilter filter = new RateLimitFilter(2, 60, 2, 60, 2, 60, 2, 60, 2, 60, 0, false);
 
     @Test
     void allowsRequestsUnderTheLoginLimit() throws Exception {
@@ -164,10 +164,9 @@ class RateLimitFilterTest {
     @ValueSource(strings = {
             "/api/ai/categorize",
             "/api/ai/insights/generate",
-            "/api/statement-imports/preview",
-            "/api/integrations/telegram/link-code"
+            "/api/statement-imports/preview"
     })
-    void routesThatSpendTheOperatorsAiKeyOrIssueLinkCodesAreLimitedPerUser(String path) throws Exception {
+    void routesThatSpendTheOperatorsAiKeyAreLimitedPerUser(String path) throws Exception {
         FilterChain chain = mock(FilterChain.class);
         try {
             SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(1L, null));
@@ -231,7 +230,7 @@ class RateLimitFilterTest {
     }
 
     private final RateLimitFilter proxiedFilter =
-            new RateLimitFilter(2, 60, 2, 60, 2, 60, 2, 60, 2, 60, 2, 60, 1, false);
+            new RateLimitFilter(2, 60, 2, 60, 2, 60, 2, 60, 2, 60, 1, false);
 
     private MockHttpServletRequest proxiedLogin(String forwardedFor) {
         MockHttpServletRequest request = requestTo("/api/users/login");

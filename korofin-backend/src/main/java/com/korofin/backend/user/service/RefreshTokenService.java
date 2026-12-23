@@ -165,7 +165,7 @@ public class RefreshTokenService {
 
         String hashedRawToken = hashToken(rawToken);
         // MessageDigest.isEqual (no String.equals) para que la comparación sea constante en tiempo,
-        // igual que en TelegramWebhookFilter - String.equals corta en el primer byte distinto.
+        // String.equals corta en el primer byte distinto.
         if (!MessageDigest.isEqual(
                 hashedRawToken.getBytes(StandardCharsets.UTF_8),
                 refreshToken.getTokenHash().getBytes(StandardCharsets.UTF_8))) {

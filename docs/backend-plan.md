@@ -46,7 +46,7 @@
 | Proveedores de IA | Se preserva el patrón Strategy/Registry tal cual (5 proveedores: NVIDIA, Gemini, OpenCode, OpenRouter, Groq) | Ya es limpio, extensible y con fallback en cascada. No hace falta rediseñarlo. |
 | Testcontainers para Postgres | Se agrega (FinSmart no lo tenía) | Las migraciones Flyway usan sintaxis específica de Postgres; H2 en modo compatibilidad es frágil. Mejora real de calidad de tests. |
 | TDD estricto | Aplica a la implementación (fase siguiente) | El usuario tiene "Strict TDD Mode: enabled" en su configuración global — los agentes de implementación deben escribir el test antes que el código de producción. |
-| Telegram | Se conserva como integración opcional | No es "frontend web" — es un canal servidor-a-servidor (n8n) independiente de la app. Se mantiene, marcado como opcional/desactivable (ya lo es: `TELEGRAM_WEBHOOK_SECRET` vacío = integración apagada). |
+| Telegram | **Eliminado (dic 2026)**. Originalmente se conservó como integración opcional | No es "frontend web" — es un canal servidor-a-servidor (n8n) independiente de la app. Se mantiene, marcado como opcional/desactivable (ya lo es: `TELEGRAM_WEBHOOK_SECRET` vacío = integración apagada). |
 
 ---
 
@@ -94,7 +94,7 @@ Flyway, PDFBox 3 + Apache POI (`poi-ooxml`) para extractos bancarios, y `jjwt` 0
 - **`security/`:** `JwtAuthenticationFilter` (valida Bearer, puebla `SecurityContextHolder` con el
   `userId` como principal), `JwtService` (genera/valida JWT con `jjwt`, HS256), `SecurityUtils`
   (`getCurrentUserId()` estático, usado en *todos* los servicios de dominio), `RateLimitFilter`,
-  `InMemoryRateLimiter`, `TelegramWebhookFilter`.
+  `InMemoryRateLimiter`.
 - **`exception/`:** `GlobalExceptionHandler` (`@RestControllerAdvice` centralizado — mapea ~25
   excepciones de dominio distintas a códigos HTTP específicos), `ErrorResponse`,
   `ResourceNotFoundException`.
@@ -169,8 +169,7 @@ superficie:
   (`GET /api/ai/providers/status` — expone qué proveedores están configurados, nunca la API key),
   `AiUsageEventController` (`/api/ai/usage`), `ReceiptScanController` (`POST /api/receipts/scan`).
 - **Services de dominio:** `AiChatService`, `AiCategorizationService`, `AiInsightService`,
-  `AiUsageEventService`, `FinancialSummaryQueryService` (responde preguntas en lenguaje natural
-  sobre las finanzas del usuario — usado también por Telegram), `ReceiptExtractionService`.
+  `AiUsageEventService`, `ReceiptExtractionService`.
 - **`ai/` (subpaquete de infraestructura de proveedores):** ver sección 4.
 
 ### 2.7 `ingresos` (→ `income`)
@@ -184,8 +183,7 @@ superficie:
 
 ### 2.8 `integraciones` (→ `integration`)
 
-Ver [sección 5](#5-integración-de-telegram). Hoy es Telegram exclusivamente; el nombre en plural
-en inglés dejaría espacio a futuras integraciones sin reorganizar paquetes.
+Eliminado: ver [sección 5](#5-integración-de-telegram).
 
 ### 2.9 `reportes` (→ `report`)
 
@@ -300,6 +298,9 @@ Diseño de producto en `docs/plan-evolucion.md`; esta sección documenta lo impl
   (`savedInAccounts`) cuando el usuario tiene alguna, y si no, ingresos menos gastos; va acotada a
   ±9999,99 %. El contexto de IA incluye cuentas, metas y tarjetas, sin banco ni dígitos.
   `DuplicateDetector` reconoce por monto y fecha los movimientos ligados y los traspasos propios.
+- **Presupuestos (`budget`, V13, fase 5):** `GET /api/budgets`, `PUT` y `DELETE
+  /api/budgets/{categoryId}`. Uno por categoría de gasto y el mismo todos los meses; el avance se
+  calcula de los gastos del mes. `BudgetAlertListener` avisa al 80 % y al 100 % al crear un gasto.
 - **Anular (V11):** `POST /api/expenses/{id}/void` y `POST /api/incomes/{id}/void` borran el
   movimiento y revierten el saldo del libro con un asiento inverso fechado como el original
   (cuenta: `REVERSAL_IN`/`REVERSAL_OUT`; deuda: un cargo; tarjeta: `REVERSAL` por el monto más el
@@ -336,12 +337,6 @@ Diseño de producto en `docs/plan-evolucion.md`; esta sección documenta lo impl
   `GET /api/users/csrf` para que el frontend obtenga el token inicial.
 - **CORS:** `app.cors.allowed-origins` (`APP_CORS_ALLOWED_ORIGINS`), pensado para el origin del
   frontend Next.js.
-- **Server-to-server (n8n/Telegram):** `TelegramWebhookFilter`, secreto compartido en header
-  `X-Telegram-Webhook-Secret`, comparación en tiempo constante (`MessageDigest.isEqual`). No usa
-  JWT — no hay sesión de usuario en ese contexto. **Falla cerrado:** exige el secreto en *toda* ruta
-  bajo `/api/integrations/telegram` salvo `link-code` (que usa el JWT del usuario), y decide con la
-  ruta canónica (`RequestPaths`), no con `getRequestURI()` crudo: una grafía como
-  `/api/integrations/telegram/%65xpenses` llegaba al controlador sin secreto.
 - **Rate limiting:** `RateLimitFilter`, ventana fija en memoria, corre *después* de
   `JwtAuthenticationFilter` para poder combinar IP+userId en las rutas autenticadas (dos
   usuarios detrás del mismo NAT/oficina no comparten balde). Elige la regla con la ruta canónica
@@ -441,32 +436,9 @@ migrarlo tal cual a la nueva ubicación de paquetes (`service/ai/*`, con el cat�
 
 ## 5. Integración de Telegram
 
-- **Flujo de vínculo (dos pasos, dos actores distintos):**
-  1. La app (con JWT) llama `POST /api/integrations/telegram/link-code` → genera un código de un
-     solo uso, TTL corto.
-  2. El usuario le manda ese código al bot de Telegram; n8n reenvía la confirmación a
-     `POST /api/integrations/telegram/confirm-link` (protegido por `TelegramWebhookFilter`, sin
-     JWT — n8n no tiene sesión de usuario) para completar el vínculo `chatId ↔ userId`
-     (`TelegramLink`, `telegram_chat_id` único — si el chat ya estaba vinculado a otro usuario, se
-     re-asigna).
-- **Registro de movimientos por chat:** n8n reenvía el texto/foto del mensaje a
-  `POST /api/integrations/telegram/expenses` o `/receipts` (protegidos por el mismo webhook
-  filter). `TelegramExpenseService.registerFromMessage`:
-  1. Rate limit propio por `chatId` (`InMemoryRateLimiter` interno, no el `RateLimitFilter` global).
-  2. `TelegramIntentDetector.looksLikeSummaryQuery` — heurística de palabras clave sin IA (evita
-     pagar una llamada de IA extra en cada mensaje) que decide si es una *pregunta* ("¿cuánto gasté
-     en comida?") o un intento de *registro* ("Uber 15000").
-  3. Si es registro: `TelegramMessageParser.parse` extrae monto/descripción con regex y valida
-     plausibilidad (rechaza montos absurdamente bajos/altos con `TelegramImplausibleMovementException`,
-     mapeada a `422` con mensaje amigable que n8n reenvía tal cual al chat).
-  4. Clasifica el movimiento con IA (`AiCategorizationService`) — si falla, degrada a `EXPENSE` sin
-     categoría en vez de romper el flujo completo.
-- **Autenticación server-to-server:** ver `TelegramWebhookFilter` en la sección 3.1. Vacío
-  (`TELEGRAM_WEBHOOK_SECRET` no configurado) = las tres rutas devuelven 401 siempre, integración
-  apagada por defecto.
-- **Decisión para KoroFin:** se conserva como integración *opcional* y desactivable por defecto. No
-  entra en conflicto con "solo app móvil, no frontend web" — es un canal servidor-a-servidor
-  independiente del frontend.
+Descartada. Se eliminó por completo (dominio `integration`, `TelegramWebhookFilter`, el límite de
+`link-code`, el código de IA que solo usaba ese canal y la tabla `telegram_links`, migración V12).
+La sección se conserva para no renumerar el resto del documento.
 
 ---
 
@@ -483,8 +455,7 @@ migrarlo tal cual a la nueva ubicación de paquetes (`service/ai/*`, con el cat�
   `docs/sprints/sprint1.md`, decisión 4: "en memoria, bucket por IP+usuario, no distribuido"). Reglas
   hoy: `login` (IP), `register` (IP), `ai-chat`, `receipt-scan`, y las rutas que gastan la llave de IA
   del operador fuera de la cuota del chat (`/api/ai/categorize`, `/api/ai/insights/generate`,
-  `/api/statement-imports/preview`; regla `ai-operator`, un balde por ruta y usuario) y la emisión de
-  códigos de vínculo de Telegram (`link-code`), todas por IP+userId. Pendiente: un presupuesto
+  `/api/statement-imports/preview`; regla `ai-operator`, un balde por ruta y usuario), todas por IP+userId. Pendiente: un presupuesto
   *mensual* por usuario para esas rutas, como el del chat.
   **IP real detrás de proxy:** `app.rate-limit.trusted-proxy-hops` (0 en base/local/tests, 1 en el
   perfil `prod`; env `RATE_LIMIT_TRUSTED_PROXY_HOPS`) indica cuántos proxies de confianza hay
@@ -548,7 +519,7 @@ FinSmart tiene una base de tests amplia (más de 60 archivos de test bajo
   Ejemplos: `UserControllerTest`, `ExpenseControllerTest`, `DebtControllerTest`,
   `ReceiptScanControllerTest`.
 - **Filtros de seguridad:** tests unitarios standalone, sin `@WebMvcTest` completo —
-  `RateLimitFilterTest`, `TelegramWebhookFilterTest`, `InMemoryRateLimiterTest` — posible porque
+  `RateLimitFilterTest`, `InMemoryRateLimiterTest` — posible porque
   esos filtros se construyen solo con primitivos `@Value` inyectados (decisión deliberada
   documentada en el Javadoc de `RateLimitFilter`, para no forzar a cada `@WebMvcTest` existente a
   proveer beans adicionales).
@@ -642,7 +613,6 @@ más grande que el que trae el brief original (que ya traía la mayoría correct
 | `APP_JOBS_INACTIVITY_REMINDER_CRON` | cron | `0 0 9 * * *` | |
 | `APP_JOBS_MONTH_END_PREDICTION_CRON` | cron | `0 30 8 * * *` | |
 | `APP_JOBS_CARD_CYCLE_CLOSE_CRON` | cron | `0 0 6 * * *` | |
-| `TELEGRAM_WEBHOOK_SECRET` | autenticación server-to-server de Telegram | vacío (integración apagada) | opcional |
 | `PORT` | puerto HTTP | `8080` | Cloud Run lo inyecta solo, no configurar a mano |
 | `DB_PORT_EXTERNAL` / `DB_NAME` / `DB_USER` / `DB_PASSWORD` | solo dentro del default local de `SPRING_DATASOURCE_URL` | — | **local/docker-compose únicamente**, irrelevantes en Cloud Run porque ahí `SPRING_DATASOURCE_*` siempre se fija directo |
 
@@ -748,12 +718,6 @@ com.korofin.backend/
                        AiCallContext, AiProviderPricing, FinancialContextBuilder
     repository/     AiMessageRepository, AiUsageEventRepository
     dto/ entity/ mapper/ exception/
-  integration/
-    controller/     TelegramIntegrationController
-    service/
-      telegram/       TelegramLinkService, TelegramLinkCodeStore, TelegramExpenseService,
-                       TelegramMessageParser, TelegramIntentDetector
-    repository/ dto/ entity/ exception/
   report/           controller/ service/ dto/
   notification/
     controller/     NotificationController
@@ -772,7 +736,7 @@ com.korofin.backend/
                      `RecurringPayment` y `Debt` — así que anidarlo en uno solo sería arbitrario)
   common/
     security/       JwtAuthenticationFilter, JwtService, SecurityUtils, RateLimitFilter,
-                     InMemoryRateLimiter, TelegramWebhookFilter
+                     InMemoryRateLimiter
     config/         SecurityConfig, JwtProperties, ClockConfig, SchedulingConfig, OpenApiConfig,
                      RestClientConfig, AsyncConfig
     exception/      GlobalExceptionHandler, ErrorResponse, ResourceNotFoundException
@@ -952,9 +916,6 @@ tres de cookie, eliminadas), no el subconjunto desactualizado que tiene FinSmart
   `APP_JOBS_INACTIVITY_REMINDER_CRON`, `APP_JOBS_MONTH_END_PREDICTION_CRON`,
   `APP_JOBS_CARD_CYCLE_CLOSE_CRON`.
 
-**Telegram (opcional):**
-
-- `TELEGRAM_WEBHOOK_SECRET`.
 
 **Eliminadas respecto a FinSmart (no aplican a KoroFin mobile-only):**
 
@@ -983,7 +944,7 @@ test que falla primero, luego el código mínimo para pasarlo, luego refactoriza
 | Repository (queries custom, `@Query`, Specifications, proyecciones, constraints únicos) | `@DataJpaTest` + **Testcontainers Postgres** | Que la query devuelva lo esperado contra un Postgres real, no una aproximación de H2 | Nuevo respecto a FinSmart — las migraciones Flyway usan sintaxis específica de Postgres (tipos, índices parciales, etc.); H2 en modo compatibilidad no es fiable para validarlas. |
 | Service | JUnit 5 + Mockito + AssertJ | Lógica de negocio pura, con repositorios/colaboradores mockeados | Igual al patrón actual de FinSmart (`*ServiceTest`) — ya es sólido, se mantiene. |
 | Controller | `@WebMvcTest` + `MockMvc` | Serialización, validación de `@RequestBody`, códigos de estado, mapeo de excepciones vía `GlobalExceptionHandler` | Igual al patrón actual (`*ControllerTest`). |
-| Filtros de seguridad (`JwtAuthenticationFilter`, `RateLimitFilter`, `TelegramWebhookFilter`) | Unit test standalone, sin contexto Spring completo | Comportamiento del filtro aislado | Igual al patrón actual — construir el filtro directo con sus dependencias `@Value` primitivas. |
+| Filtros de seguridad (`JwtAuthenticationFilter`, `RateLimitFilter`) | Unit test standalone, sin contexto Spring completo | Comportamiento del filtro aislado | Igual al patrón actual — construir el filtro directo con sus dependencias `@Value` primitivas. |
 | Jobs `@Scheduled` | Unit test con `Clock` fijo inyectado | Determinismo de fecha/hora, idempotencia, catch-up tras downtime | Igual al patrón actual (`*JobTest`). |
 | Cliente HTTP de proveedores de IA | Mapeo de errores probado directo (métodos package-private) + al menos un test de happy-path con `MockRestServiceServer` o WireMock contra el contrato real | Que el mapeo de status HTTP → excepción tipada sea correcto, y que el request/response real contra el contrato OpenAI-compatible funcione | El mapeo de errores ya está bien cubierto en FinSmart; agregar el happy-path con `MockRestServiceServer` es una mejora, no existía antes explícitamente confirmado. |
 | Integración de punta a punta | `@SpringBootTest` + Testcontainers Postgres, 1-2 tests por flujo crítico | Que el wiring completo (controller → service → repository → DB) funcione para: registro+login+refresh, crear gasto, chat de IA con un proveedor stub | Nuevo — FinSmart no parece tener este nivel (no se encontró un test así en el listado), y es la única capa que detecta errores de *wiring* que las capas aisladas no ven. |
