@@ -31,6 +31,9 @@ import java.time.LocalDate;
  * @param debtId        deuda del usuario a la que abona el gasto (no admite
  *                      {@code CREDIT_CARD}); crea un abono enlazado a este mismo gasto. Se ignora
  *                      en {@code PUT}. Excluyente con {@code cardId}
+ * @param accountId     cuenta del usuario de la que sale el dinero (no admite {@code CREDIT_CARD}); crea
+ *                      un retiro de la cuenta enlazado a este mismo gasto, que baja el saldo. Se ignora
+ *                      en {@code PUT}. Excluyente con {@code cardId} y {@code debtId}
  */
 public record ExpenseRequest(
         @NotNull(message = "El monto es obligatorio")
@@ -49,7 +52,8 @@ public record ExpenseRequest(
         @Min(value = 2, message = "El número de cuotas debe ser al menos 2")
         @Max(value = 48, message = "El número de cuotas no puede superar 48")
         Integer installmentCount,
-        Long debtId
+        Long debtId,
+        Long accountId
 ) {
 
     /**
@@ -63,6 +67,23 @@ public record ExpenseRequest(
             PaymentMethodType paymentMethod,
             Long categoryId
     ) {
-        this(amount, description, date, paymentMethod, categoryId, null, null, null);
+        this(amount, description, date, paymentMethod, categoryId, null, null, null, null);
+    }
+
+    /**
+     * Constructor de la fase 1 (sin cuenta): gasto con vínculo opcional a tarjeta o deuda. Se
+     * conserva para no romper a los llamadores que no conocen las cuentas.
+     */
+    public ExpenseRequest(
+            BigDecimal amount,
+            String description,
+            LocalDate date,
+            PaymentMethodType paymentMethod,
+            Long categoryId,
+            Long cardId,
+            Integer installmentCount,
+            Long debtId
+    ) {
+        this(amount, description, date, paymentMethod, categoryId, cardId, installmentCount, debtId, null);
     }
 }

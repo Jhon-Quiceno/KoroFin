@@ -28,6 +28,7 @@ public interface ExpenseMapper {
     @Mapping(target = "category", ignore = true)
     @Mapping(target = "debtPayment", ignore = true)
     @Mapping(target = "cardMovement", ignore = true)
+    @Mapping(target = "accountMovement", ignore = true)
     @Mapping(target = "createdAt", ignore = true)
     @Mapping(target = "updatedAt", ignore = true)
     Expense toEntity(ExpenseRequest request);
@@ -36,6 +37,7 @@ public interface ExpenseMapper {
     @Mapping(target = "categoryName", source = "category.name")
     @Mapping(target = "debtPaymentId", source = "debtPayment.id")
     @Mapping(target = "cardMovementId", source = "cardMovement.id")
+    @Mapping(target = "accountMovementId", source = "accountMovement.id")
     ExpenseResponse toResponse(Expense expense);
 
     @Mapping(target = "id", ignore = true)
@@ -43,6 +45,7 @@ public interface ExpenseMapper {
     @Mapping(target = "category", ignore = true)
     @Mapping(target = "debtPayment", ignore = true)
     @Mapping(target = "cardMovement", ignore = true)
+    @Mapping(target = "accountMovement", ignore = true)
     @Mapping(target = "createdAt", ignore = true)
     @Mapping(target = "updatedAt", ignore = true)
     void updateEntityFromRequest(ExpenseRequest request, @MappingTarget Expense expense);

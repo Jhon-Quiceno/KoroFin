@@ -258,6 +258,46 @@ Ver [sección 7](#7-reportes).
   (`gastos`) para agregaciones SQL agrupadas por mes/categoría en una sola consulta por
   repositorio, en vez de una consulta por mes.
 
+### 2.13 Cuentas y ahorros (`account`) — fase 2 de la evolución (no existía en FinSmart)
+
+Diseño de producto en `docs/plan-evolucion.md`; esta sección documenta lo implementado en backend
+(migración `V10__create_accounts.sql`).
+
+- **Modelo:** `Account` (`name`, `type` CASH | BANK | DEBIT_CARD | SAVINGS, `bank`, `lastFour`,
+  `currentBalance`, meta de ahorro `targetAmount`/`targetDate` solo en SAVINGS, `archived`) y
+  `AccountMovement` (`type` DEPOSIT | WITHDRAWAL | TRANSFER_IN | TRANSFER_OUT | ADJUSTMENT_IN |
+  ADJUSTMENT_OUT, `amount` siempre positivo, `date`, `description`, `transferId`). Las tarjetas de
+  débito son cuentas, no tarjetas de crédito. Una meta de ahorro es una cuenta SAVINGS con meta, no
+  una entidad aparte.
+- **Controllers:** `AccountController` (`/api/accounts`: `GET` lista —sin archivadas salvo
+  `?includeArchived=true`—, `GET /{id}`, `POST`, `PUT /{id}`; sin `DELETE`: se archiva, y solo con
+  saldo 0) y `AccountMovementController` (`GET /{id}/movements` más reciente primero,
+  `POST /{id}/adjustments`, `POST /transfers`).
+- **Patrón de libro (igual que `debt`/`card`):** `AccountMovement` es inmutable (sin PUT/DELETE/PATCH
+  → 405, con test). El saldo solo cambia por `UPDATE` atómico condicional en `AccountRepository`
+  (`decrementBalance` exige `current_balance >= amount`; ambos exigen `archived = false`), nunca
+  leyendo y escribiendo desde Java; `Account` usa `@DynamicUpdate` para que editar el nombre no pise
+  con un saldo obsoleto el que movió un `UPDATE` concurrente. Sin saldo suficiente → 400 (mismo
+  manejo que cupo/saldo de los otros libros, `GlobalExceptionHandler#handleLedgerBusinessRule`);
+  cuenta archivada → 400; cuenta ajena o inexistente → el mismo 404. El saldo inicial al crear la
+  cuenta es un `ADJUSTMENT_IN` "Saldo inicial", no un campo editable. Un `CHECK (current_balance >=
+  0)` es solo red de seguridad.
+- **Enlace con gastos e ingresos (un solo registro, igual que fase 1):** `POST /api/expenses` con
+  `accountId` (excluyente con `cardId`/`debtId`, no admite `CREDIT_CARD`) crea el gasto y un
+  `WITHDRAWAL` enlazado a ESE gasto en la misma transacción (`expenses.account_movement_id`, FK
+  `ON DELETE SET NULL`); `POST /api/incomes` con `accountId` crea el ingreso y un `DEPOSIT`
+  (`incomes.account_movement_id`). Si el movimiento se rechaza, la excepción revierte también el
+  gasto/ingreso (no quedan huérfanos). `ExpenseResponse`/`IncomeResponse` exponen
+  `accountMovementId`. `PUT`/`DELETE` de un gasto/ingreso enlazado → 409 si cambia monto, fecha
+  (y medio de pago en gastos) o se borra (`LinkedExpenseModificationException`,
+  `LinkedIncomeModificationException`); descripción y categoría siguen editables.
+- **Traspasos no son gasto ni ingreso (S4):** `POST /api/accounts/transfers` escribe dos asientos
+  (`TRANSFER_OUT` y `TRANSFER_IN`) con el mismo `transferId` en una sola transacción y **nunca**
+  crea un `Expense` ni un `Income`, así que reportes, tasa de ahorro y análisis no se distorsionan
+  (se ajustan explícitamente en la fase 4). Para que dos traspasos opuestos (A→B y B→A) no queden
+  en deadlock, los `UPDATE` de saldo se aplican siempre empezando por la cuenta de id menor.
+- **Sin cambios en esta fase:** reportes, análisis, contexto de IA y extractos.
+
 ---
 
 ## 3. Seguridad: flujo actual y flujo nuevo mobile-only
@@ -715,6 +755,7 @@ com.korofin.backend/
     repository/ dto/ entity/ mapper/
   recurringpayment/ controller/ service/ repository/ dto/ entity/ mapper/ exception/
   analysis/         controller/ service/ repository/ dto/ entity/
+  account/          controller/ service/ repository/ dto/ entity/ mapper/ exception/   (fase 2 de la evolución, ver 2.13)
   scheduling/       PaymentReminderJob, WeeklySummaryJob, InactivityReminderJob,
                      MonthEndPredictionJob, CardCycleCloseJob, OverspendAlertListener,
                      NotificationMessageFormatter

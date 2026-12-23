@@ -1,5 +1,6 @@
 package com.korofin.backend.expense.mapper;
 
+import com.korofin.backend.account.entity.AccountMovement;
 import com.korofin.backend.card.entity.CardMovement;
 import com.korofin.backend.debt.entity.DebtPayment;
 import com.korofin.backend.expense.dto.ExpenseRequest;
@@ -150,5 +151,34 @@ class ExpenseMapperTest {
         assertThat(expense.getPaymentMethod()).isEqualTo(PaymentMethodType.OTHER);
         // La categoría se ignora en el mapper: sigue intacta, ExpenseService la reasigna aparte.
         assertThat(expense.getCategory()).isEqualTo(existingCategory);
+    }
+
+    @Test
+    void toResponseExposesAccountMovementIdWhenLinkedToAnAccount() {
+        AccountMovement movement = new AccountMovement();
+        movement.setId(77L);
+        Expense expense = new Expense();
+        expense.setId(3L);
+        expense.setAmount(new BigDecimal("100"));
+        expense.setDate(LocalDate.of(2026, 1, 10));
+        expense.setPaymentMethod(PaymentMethodType.DEBIT_CARD);
+        expense.setAccountMovement(movement);
+
+        ExpenseResponse response = mapper.toResponse(expense);
+
+        assertThat(response.accountMovementId()).isEqualTo(77L);
+        assertThat(response.debtPaymentId()).isNull();
+        assertThat(response.cardMovementId()).isNull();
+    }
+
+    @Test
+    void toEntityNeverSetsTheAccountMovementFromTheRequest() {
+        ExpenseRequest request = new ExpenseRequest(
+                new BigDecimal("100"), "x", LocalDate.of(2026, 1, 10), PaymentMethodType.CASH,
+                null, null, null, null, 12L);
+
+        Expense expense = mapper.toEntity(request);
+
+        assertThat(expense.getAccountMovement()).isNull();
     }
 }

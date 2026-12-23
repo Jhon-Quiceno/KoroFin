@@ -21,6 +21,8 @@ import java.time.LocalDate;
  * @param description nota libre opcional
  * @param date        fecha en la que se recibió el ingreso, no puede ser futura
  * @param categoryId  identificador opcional de una categoría existente del usuario actual
+ * @param accountId   cuenta del usuario a la que entra el dinero; crea un depósito de la cuenta
+ *                    enlazado a este mismo ingreso, que sube el saldo. Se ignora en {@code PUT}
  */
 public record IncomeRequest(
         @NotNull(message = "El monto es obligatorio")
@@ -32,6 +34,15 @@ public record IncomeRequest(
         @NotNull(message = "La fecha es obligatoria")
         @PastOrPresent(message = "La fecha no puede ser futura")
         LocalDate date,
-        Long categoryId
+        Long categoryId,
+        Long accountId
 ) {
+
+    /**
+     * Constructor de ingreso sin cuenta: lo usan los llamadores que nunca lo asocian a una cuenta
+     * (Telegram, importación de extractos).
+     */
+    public IncomeRequest(BigDecimal amount, String description, LocalDate date, Long categoryId) {
+        this(amount, description, date, categoryId, null);
+    }
 }

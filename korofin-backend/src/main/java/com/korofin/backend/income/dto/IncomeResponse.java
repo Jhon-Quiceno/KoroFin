@@ -12,6 +12,7 @@ import java.time.LocalDate;
  * @param date         fecha en la que se recibió el ingreso
  * @param categoryId   identificador de la categoría asociada, o {@code null} si no está clasificado
  * @param categoryName nombre de la categoría asociada, o {@code null} si no está clasificado
+ * @param accountMovementId depósito de cuenta enlazado a este ingreso, o {@code null} si no lo hay
  */
 public record IncomeResponse(
         Long id,
@@ -19,6 +20,19 @@ public record IncomeResponse(
         String description,
         LocalDate date,
         Long categoryId,
-        String categoryName
+        String categoryName,
+        Long accountMovementId
 ) {
+
+    /** Respuesta de un ingreso sin cuenta enlazada. */
+    public IncomeResponse(
+            Long id,
+            BigDecimal amount,
+            String description,
+            LocalDate date,
+            Long categoryId,
+            String categoryName
+    ) {
+        this(id, amount, description, date, categoryId, categoryName, null);
+    }
 }

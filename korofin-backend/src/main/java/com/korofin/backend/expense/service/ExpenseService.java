@@ -1,5 +1,7 @@
 package com.korofin.backend.expense.service;
 
+import com.korofin.backend.account.entity.AccountMovement;
+import com.korofin.backend.account.service.AccountMovementService;
 import com.korofin.backend.card.service.CardMovementService;
 import com.korofin.backend.debt.service.DebtPaymentService;
 import com.korofin.backend.expense.dto.ExpenseRequest;
@@ -47,6 +49,7 @@ public class ExpenseService {
     private final ApplicationEventPublisher eventPublisher;
     private final CardMovementService cardMovementService;
     private final DebtPaymentService debtPaymentService;
+    private final AccountMovementService accountMovementService;
 
     public ExpenseService(
             ExpenseRepository expenseRepository,
@@ -55,7 +58,8 @@ public class ExpenseService {
             ExpenseMapper expenseMapper,
             ApplicationEventPublisher eventPublisher,
             CardMovementService cardMovementService,
-            DebtPaymentService debtPaymentService
+            DebtPaymentService debtPaymentService,
+            AccountMovementService accountMovementService
     ) {
         this.expenseRepository = expenseRepository;
         this.categoryRepository = categoryRepository;
@@ -64,6 +68,7 @@ public class ExpenseService {
         this.eventPublisher = eventPublisher;
         this.cardMovementService = cardMovementService;
         this.debtPaymentService = debtPaymentService;
+        this.accountMovementService = accountMovementService;
     }
 
     @Transactional(readOnly = true)
@@ -117,6 +122,15 @@ public class ExpenseService {
                     userId, request.cardId(), savedExpense, request.installmentCount());
         } else if (request.debtId() != null) {
             debtPaymentService.createPaymentForExpense(userId, request.debtId(), savedExpense);
+        } else if (request.accountId() != null) {
+            // Mismo criterio con la cuenta: el retiro (saldo atómico, cuenta propia y activa) se
+            // enlaza a ESTE gasto. El UPDATE de saldo limpia el contexto de persistencia, por eso el
+            // gasto se vuelve a guardar con el vínculo (merge del gasto ya persistido).
+            AccountMovement withdrawal = accountMovementService.registerWithdrawal(
+                    userId, request.accountId(), savedExpense.getAmount(),
+                    savedExpense.getDate(), savedExpense.getDescription());
+            savedExpense.setAccountMovement(withdrawal);
+            expenseRepository.save(savedExpense);
         }
 
         eventPublisher.publishEvent(new ExpenseCreatedEvent(userId, savedExpense.getId()));
@@ -128,10 +142,10 @@ public class ExpenseService {
         Long userId = SecurityUtils.getCurrentUserId();
         Expense expense = findOwnedExpense(expenseId, userId);
 
-        // cardId/debtId/installmentCount del request se ignoran a propósito: los vínculos se
-        // fijan al crear el gasto y no se editan.
+        // cardId/debtId/accountId/installmentCount del request se ignoran a propósito: los vínculos
+        // se fijan al crear el gasto y no se editan.
         if (isLinked(expense) && changesLockedFields(expense, request)) {
-            throw new LinkedExpenseModificationException();
+            throw linkedModification(expense);
         }
 
         expenseMapper.updateEntityFromRequest(request, expense);
@@ -146,13 +160,25 @@ public class ExpenseService {
         Long userId = SecurityUtils.getCurrentUserId();
         Expense expense = findOwnedExpense(expenseId, userId);
         if (isLinked(expense)) {
-            throw new LinkedExpenseModificationException();
+            throw linkedModification(expense);
         }
         expenseRepository.delete(expense);
     }
 
     private boolean isLinked(Expense expense) {
-        return expense.getDebtPayment() != null || expense.getCardMovement() != null;
+        return expense.getDebtPayment() != null
+                || expense.getCardMovement() != null
+                || expense.getAccountMovement() != null;
+    }
+
+    /** El mensaje nombra la cuenta cuando ese es el vínculo; deuda/tarjeta conservan el suyo. */
+    private LinkedExpenseModificationException linkedModification(Expense expense) {
+        boolean onlyAccount = expense.getAccountMovement() != null
+                && expense.getDebtPayment() == null
+                && expense.getCardMovement() == null;
+        return onlyAccount
+                ? LinkedExpenseModificationException.linkedToAccount()
+                : new LinkedExpenseModificationException();
     }
 
     /** Monto, fecha y medio de pago están bloqueados en un gasto enlazado; el resto es editable. */
@@ -167,9 +193,18 @@ public class ExpenseService {
     private void validateLinks(ExpenseRequest request) {
         boolean hasCard = request.cardId() != null;
         boolean hasDebt = request.debtId() != null;
+        boolean hasAccount = request.accountId() != null;
 
         if (hasCard && hasDebt) {
             throw new IllegalArgumentException("No se puede asociar un gasto a una tarjeta y a una deuda a la vez");
+        }
+        if (hasAccount && (hasCard || hasDebt)) {
+            throw new IllegalArgumentException(
+                    "Un gasto no puede asociarse a una cuenta y a una tarjeta o deuda a la vez");
+        }
+        if (hasAccount && request.paymentMethod() == PaymentMethodType.CREDIT_CARD) {
+            throw new IllegalArgumentException(
+                    "Un gasto pagado desde una cuenta no puede usar tarjeta de crédito");
         }
         if (hasCard && request.paymentMethod() != PaymentMethodType.CREDIT_CARD) {
             throw new IllegalArgumentException("Un gasto asociado a una tarjeta debe pagarse con tarjeta de crédito");
