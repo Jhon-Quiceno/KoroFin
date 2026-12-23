@@ -286,6 +286,40 @@ class _MovementListState extends ConsumerState<_MovementList> {
         ),
       );
 
+  /// Confirma y anula un movimiento ligado. Devuelve siempre `false`: la fila la
+  /// quita el estado al confirmarse en el backend, y si este lo rechaza (por
+  /// ejemplo, una compra ya pagada) se queda en su sitio.
+  Future<bool> _confirmVoid(Movement movement) async {
+    final String kind = movement.isIncome ? 'ingreso' : 'gasto';
+    final String effect = movement.isLinkedToAccount
+        ? 'el saldo de la cuenta vuelve a como estaba'
+        : movement.debtPaymentId != null
+            ? 'la deuda vuelve a subir por ese monto'
+            : 'la tarjeta recupera ese cupo';
+    final bool ok = await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: Text('¿Anular el $kind?'),
+            content: Text('Sale de tus movimientos y reportes, y $effect.'),
+            actions: [
+              TextButton(
+                  onPressed: () => Navigator.of(context).pop(false),
+                  child: const Text('Cancelar')),
+              FilledButton(
+                  onPressed: () => Navigator.of(context).pop(true),
+                  child: const Text('Anular')),
+            ],
+          ),
+        ) ??
+        false;
+    if (ok) {
+      await _guard(() => ref
+          .read(movementsProvider(widget.type).notifier)
+          .voidMovement(movement.id));
+    }
+    return false;
+  }
+
   Future<void> _delete(Movement movement) async {
     await _guard(() =>
         ref.read(movementsProvider(widget.type).notifier).remove(movement.id));
@@ -402,23 +436,9 @@ class _MovementListState extends ConsumerState<_MovementList> {
                         child: Icon(Icons.delete_outline,
                             color: context.koroColors.danger),
                       ),
-                      confirmDismiss: (_) {
-                        if (movement.isLinked) {
-                          // El backend responde 409 al borrar uno
-                          // enlazado: se avisa en vez de ofrecer el borrado.
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(movement.isLinkedToAccount
-                                  ? 'No se puede borrar: está ligado a una '
-                                      'cuenta. Corrige su saldo con un ajuste'
-                                  : 'Está ligado a una deuda/tarjeta; para '
-                                      'borrarlo hazlo desde su detalle'),
-                            ),
-                          );
-                          return Future<bool>.value(false);
-                        }
-                        return _confirmDelete(context);
-                      },
+                      confirmDismiss: (_) => movement.isLinked
+                          ? _confirmVoid(movement)
+                          : _confirmDelete(context),
                       onDismissed: (_) => _delete(movement),
                       child: _TransactionRow(
                         movement: movement,

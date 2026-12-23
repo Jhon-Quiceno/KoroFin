@@ -181,6 +181,29 @@ class MovementsController
     ]);
   }
 
+  /// Anula un movimiento ligado a una cuenta, deuda o tarjeta. La respuesta no
+  /// dice a cuál, así que se recargan todas; también si falla, porque un rechazo
+  /// suele indicar que la cifra local está vieja.
+  Future<void> voidMovement(int id) async {
+    try {
+      if (arg == MovementType.expense) {
+        await ref.read(expenseRepositoryProvider).voidMovement(id);
+      } else {
+        await ref.read(incomeRepositoryProvider).voidMovement(id);
+      }
+      state = AsyncValue<List<Movement>>.data(
+        _current.where((Movement m) => m.id != id).toList(growable: false),
+      );
+    } finally {
+      ref.invalidate(accountsProvider);
+      ref.invalidate(accountDetailProvider);
+      ref.invalidate(cardsProvider);
+      ref.invalidate(cardDetailProvider);
+      ref.invalidate(debtsProvider);
+      ref.invalidate(debtDetailProvider);
+    }
+  }
+
   Future<void> remove(int id) async {
     if (arg == MovementType.expense) {
       await ref.read(expenseRepositoryProvider).delete(id);

@@ -120,4 +120,17 @@ void main() {
           isFalse);
     });
   });
+
+  test('anular usa el endpoint propio de cada tipo', () async {
+    final a = CapturingAdapter(status: 204);
+    final client = ApiClient(
+        readAccessToken: () => 't', dio: Dio()..httpClientAdapter = a);
+
+    await ExpenseRepository(client).voidMovement(7);
+    expect(a.lastRequest.method, 'POST');
+    expect(a.lastRequest.path, '/api/expenses/7/void');
+
+    await IncomeRepository(client).voidMovement(8);
+    expect(a.lastRequest.path, '/api/incomes/8/void');
+  });
 }

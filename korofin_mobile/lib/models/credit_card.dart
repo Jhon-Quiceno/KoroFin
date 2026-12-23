@@ -68,7 +68,8 @@ enum CardMovementKind {
   installmentPurchase('INSTALLMENT_PURCHASE', 'Compra a cuotas'),
   payment('PAYMENT', 'Pago'),
   interest('INTEREST', 'Interés'),
-  fee('FEE', 'Cargo');
+  fee('FEE', 'Cargo'),
+  reversal('REVERSAL', 'Compra anulada');
 
   const CardMovementKind(this.wire, this.label);
   final String wire;
@@ -77,7 +78,8 @@ enum CardMovementKind {
   static CardMovementKind fromWire(String? v) => CardMovementKind.values
       .firstWhere((k) => k.wire == v, orElse: () => CardMovementKind.purchase);
 
-  bool get reducesBalance => this == CardMovementKind.payment;
+  bool get reducesBalance =>
+      this == CardMovementKind.payment || this == CardMovementKind.reversal;
 }
 
 /// Movimiento del ledger (inmutable) de una tarjeta: `CardMovementResponse`.

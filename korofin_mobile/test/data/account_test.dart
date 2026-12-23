@@ -56,6 +56,8 @@ void main() {
       expect(credit('WITHDRAWAL'), isFalse);
       expect(credit('TRANSFER_OUT'), isFalse);
       expect(credit('ADJUSTMENT_OUT'), isFalse);
+      expect(credit('REVERSAL_IN'), isTrue);
+      expect(credit('REVERSAL_OUT'), isFalse);
     });
   });
 
