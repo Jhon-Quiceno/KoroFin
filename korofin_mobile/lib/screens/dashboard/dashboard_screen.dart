@@ -300,6 +300,13 @@ class _DashboardBody extends StatelessWidget {
                         '${s.savingsRate.toStringAsFixed(1)}%',
                         style: AppTextStyles.numericLarge(koro.foreground),
                       ),
+                      Text(
+                        s.savedInAccounts == null
+                            ? 'Lo que te sobró de tus ingresos'
+                            : 'A tus ahorros este mes: '
+                                '${AppFormatters.currency(s.savedInAccounts!)}',
+                        style: AppTextStyles.labelSmall(koro.mutedForeground),
+                      ),
                     ],
                   ),
                 ),

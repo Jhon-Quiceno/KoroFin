@@ -4,9 +4,11 @@ import 'package:korofin_mobile/core/network/api_exception.dart';
 import 'package:korofin_mobile/data/repositories/expense_repository.dart';
 import 'package:korofin_mobile/data/repositories/income_repository.dart';
 import 'package:korofin_mobile/models/account.dart';
+import 'package:korofin_mobile/models/analysis.dart';
 import 'package:korofin_mobile/models/movement.dart';
 import 'package:korofin_mobile/models/page_response.dart';
 import 'package:korofin_mobile/state/accounts/accounts_controller.dart';
+import 'package:korofin_mobile/state/dashboard/dashboard_controller.dart';
 import 'package:korofin_mobile/state/movements/movements_controller.dart';
 
 import '../support/fake_accounts.dart';
@@ -61,6 +63,30 @@ class _Incomes implements IncomeRepository {
   dynamic noSuchMethod(Invocation invocation) => throw UnimplementedError();
 }
 
+class _CountingDashboard extends DashboardController {
+  _CountingDashboard(this.onLoad);
+
+  final void Function() onLoad;
+
+  @override
+  Future<DashboardData> build() async {
+    onLoad();
+    return const DashboardData(
+      summary: AnalysisSummary(
+        year: 2026,
+        month: 12,
+        totalIncome: 0,
+        totalExpense: 0,
+        totalSavings: 0,
+        savingsRate: 0,
+        topExpenseCategories: <CategoryTotal>[],
+        monthlySeries: <MonthlyTotal>[],
+      ),
+      recommendations: <Recommendation>[],
+    );
+  }
+}
+
 void main() {
   late FakeAccountRepository repo;
   late ProviderContainer container;
@@ -83,6 +109,36 @@ void main() {
     await container.read(accountDetailProvider(1).future);
     await container.read(accountDetailProvider(2).future);
   }
+
+  test('Inicio se recarga tras un traspaso y tras cada cambio de movimientos',
+      () async {
+    int loads = 0;
+    final ProviderContainer c = ProviderContainer(overrides: <Override>[
+      accountRepositoryProvider.overrideWithValue(repo),
+      expenseRepositoryProvider.overrideWithValue(_Expenses()),
+      incomeRepositoryProvider.overrideWithValue(_Incomes()),
+      dashboardProvider.overrideWith(() => _CountingDashboard(() => loads++)),
+    ]);
+    addTearDown(c.dispose);
+    await c.read(dashboardProvider.future);
+    await c.read(movementsProvider(MovementType.expense).future);
+    final notifier = c.read(movementsProvider(MovementType.expense).notifier);
+
+    await c
+        .read(accountsProvider.notifier)
+        .transfer(fromAccountId: 1, toAccountId: 2, amount: 1);
+    await c.read(dashboardProvider.future);
+    expect(loads, 2);
+
+    await notifier
+        .add(MovementDraft(amount: 10, date: DateTime(2026, 12, 1)));
+    await c.read(dashboardProvider.future);
+    expect(loads, 3);
+
+    await notifier.voidMovement(1);
+    await c.read(dashboardProvider.future);
+    expect(loads, 4);
+  });
 
   test('un traspaso recarga la lista y el detalle de ambas cuentas', () async {
     await container

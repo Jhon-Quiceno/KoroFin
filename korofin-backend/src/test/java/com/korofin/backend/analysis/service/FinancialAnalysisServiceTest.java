@@ -1,5 +1,8 @@
 package com.korofin.backend.analysis.service;
 
+import com.korofin.backend.account.entity.AccountType;
+import com.korofin.backend.account.repository.AccountMovementRepository;
+import com.korofin.backend.account.repository.AccountRepository;
 import com.korofin.backend.analysis.dto.FinancialSummaryResponse;
 import com.korofin.backend.analysis.dto.RecommendationResponse;
 import com.korofin.backend.analysis.entity.FinancialAnalysis;
@@ -52,12 +55,19 @@ class FinancialAnalysisServiceTest {
     @Mock
     private UserRepository userRepository;
 
+    @Mock
+    private AccountRepository accountRepository;
+
+    @Mock
+    private AccountMovementRepository accountMovementRepository;
+
     private FinancialAnalysisService financialAnalysisService;
 
     @BeforeEach
     void setUp() {
         financialAnalysisService = new FinancialAnalysisService(
-                expenseRepository, incomeRepository, financialAnalysisRepository, userRepository
+                expenseRepository, incomeRepository, financialAnalysisRepository, userRepository,
+                accountRepository, accountMovementRepository
         );
     }
 
@@ -216,6 +226,22 @@ class FinancialAnalysisServiceTest {
         List<RecommendationResponse> recommendations = financialAnalysisService.getRecommendations();
 
         assertThat(recommendations).anyMatch(r -> r.title().contains("Comida"));
+    }
+
+    @Test
+    void getRecommendationsExplainsWithdrawingMoreSavingsThanWereKept() {
+        SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(USER_ID, null));
+        when(incomeRepository.sumAmountByUserAndPeriod(eq(USER_ID), any(), any())).thenReturn(BigDecimal.valueOf(1000));
+        when(expenseRepository.sumAmountByUserAndPeriod(eq(USER_ID), any(), any())).thenReturn(BigDecimal.valueOf(500));
+        when(accountRepository.existsByUser_IdAndType(USER_ID, AccountType.SAVINGS)).thenReturn(true);
+        when(accountMovementRepository.sumNetSavingsByUserAndPeriod(eq(USER_ID), any(), any()))
+                .thenReturn(BigDecimal.valueOf(-300));
+        when(userRepository.getReferenceById(USER_ID)).thenReturn(new User());
+
+        List<RecommendationResponse> recommendations = financialAnalysisService.getRecommendations();
+
+        assertThat(recommendations.get(0).title()).isEqualTo("Sacaste de tus ahorros");
+        assertThat(recommendations.get(0).message()).contains("$300");
     }
 
     private static MonthlyTotalProjection monthlyTotal(int year, int month, BigDecimal total) {

@@ -12,6 +12,7 @@ class MonthlyReport {
     required this.totalSavings,
     required this.savingsRate,
     required this.topExpenseCategories,
+    this.savedInAccounts,
   });
 
   final int year;
@@ -20,6 +21,9 @@ class MonthlyReport {
   final double totalExpense;
   final double totalSavings;
   final double savingsRate;
+
+  /// Ver `AnalysisSummary.savedInAccounts`.
+  final double? savedInAccounts;
   final List<CategoryTotal> topExpenseCategories;
 
   factory MonthlyReport.fromJson(Map<String, dynamic> json) => MonthlyReport(
@@ -29,6 +33,7 @@ class MonthlyReport {
         totalExpense: (json['totalExpense'] as num?)?.toDouble() ?? 0,
         totalSavings: (json['totalSavings'] as num?)?.toDouble() ?? 0,
         savingsRate: (json['savingsRate'] as num?)?.toDouble() ?? 0,
+        savedInAccounts: (json['savedInAccounts'] as num?)?.toDouble(),
         topExpenseCategories: ((json['topExpenseCategories'] as List<dynamic>?) ??
                 const <dynamic>[])
             .map((e) => CategoryTotal.fromJson(e as Map<String, dynamic>))

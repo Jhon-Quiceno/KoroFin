@@ -4,6 +4,19 @@ import 'package:korofin_mobile/models/movement.dart';
 import 'package:korofin_mobile/models/report.dart';
 
 void main() {
+  test('savedInAccounts es null sin cuentas de ahorro y puede ser negativo',
+      () {
+    Map<String, dynamic> json(Object? saved) => <String, dynamic>{
+          'periodYear': 2026,
+          'periodMonth': 12,
+          'savedInAccounts': saved,
+        };
+    expect(AnalysisSummary.fromJson(json(null)).savedInAccounts, isNull);
+    expect(AnalysisSummary.fromJson(json(-50)).savedInAccounts, -50);
+    expect(MonthlyReport.fromJson(json(null)).savedInAccounts, isNull);
+    expect(MonthlyReport.fromJson(json(700)).savedInAccounts, 700);
+  });
+
   test('AnalysisSummary.fromJson parsea totales, categorías y serie', () {
     final s = AnalysisSummary.fromJson(<String, dynamic>{
       'periodYear': 2026,

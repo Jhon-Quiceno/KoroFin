@@ -14,9 +14,13 @@ import java.util.List;
  * @param totalIncome         total de ingresos del período
  * @param totalExpense        total de gastos del período
  * @param totalSavings        {@code totalIncome - totalExpense}, puede ser negativo
- * @param savingsRate         porcentaje de ahorro sobre el ingreso (0-100), cero cuando no hubo ingresos
+ * @param savingsRate         porcentaje de ahorro sobre el ingreso; cero cuando no hubo ingresos. Con
+ *                            cuentas de ahorro mide {@code savedInAccounts}; sin ellas,
+ *                            {@code totalSavings}
  * @param topExpenseCategories categorías de gasto del período, ordenadas de mayor a menor total
  * @param monthlySeries       serie de los últimos 6 meses (incluido el período pedido), sin huecos
+ * @param savedInAccounts     aporte neto del período a las cuentas de ahorro (puede ser negativo), o
+ *                            {@code null} si el usuario no tiene ninguna
  */
 public record FinancialSummaryResponse(
         int periodYear,
@@ -26,6 +30,7 @@ public record FinancialSummaryResponse(
         BigDecimal totalSavings,
         BigDecimal savingsRate,
         List<CategoryTotalResponse> topExpenseCategories,
-        List<MonthlyTotalResponse> monthlySeries
+        List<MonthlyTotalResponse> monthlySeries,
+        BigDecimal savedInAccounts
 ) {
 }

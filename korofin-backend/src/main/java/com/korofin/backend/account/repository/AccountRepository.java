@@ -1,6 +1,7 @@
 package com.korofin.backend.account.repository;
 
 import com.korofin.backend.account.entity.Account;
+import com.korofin.backend.account.entity.AccountType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -9,6 +10,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -28,6 +30,11 @@ public interface AccountRepository extends JpaRepository<Account, Long> {
     Page<Account> findAllByUser_Id(Long userId, Pageable pageable);
 
     Page<Account> findAllByUser_IdAndArchivedFalse(Long userId, Pageable pageable);
+
+    /** Variante sin paginar para el contexto financiero que se le pasa a la IA. */
+    List<Account> findAllByUser_IdAndArchivedFalseOrderByName(Long userId);
+
+    boolean existsByUser_IdAndType(Long userId, AccountType type);
 
     /**
      * Resta {@code amount} al saldo únicamente si alcanza y la cuenta no está archivada.

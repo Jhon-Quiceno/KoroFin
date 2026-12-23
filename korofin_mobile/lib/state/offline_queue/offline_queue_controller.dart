@@ -11,6 +11,7 @@ import '../auth/auth_state.dart';
 import '../cards/cards_controller.dart';
 import '../debts/debts_controller.dart';
 import '../movements/movements_controller.dart';
+import '../reports/financial_totals.dart';
 import 'offline_queue_repository_provider.dart';
 import 'offline_queue_state.dart';
 
@@ -119,6 +120,7 @@ class OfflineQueueController extends Notifier<OfflineQueueState> {
       ref.invalidate(debtsProvider);
       ref.invalidate(accountsProvider);
       ref.invalidate(accountDetailProvider);
+      invalidateFinancialTotals(ref.invalidate);
     }
   }
 }

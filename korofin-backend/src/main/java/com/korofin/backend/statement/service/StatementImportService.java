@@ -1,5 +1,8 @@
 package com.korofin.backend.statement.service;
 
+import com.korofin.backend.account.entity.AccountMovement;
+import com.korofin.backend.account.entity.AccountMovementType;
+import com.korofin.backend.account.repository.AccountMovementRepository;
 import com.korofin.backend.expense.dto.ExpenseRequest;
 import com.korofin.backend.income.dto.IncomeRequest;
 import com.korofin.backend.statement.dto.ImportConfirmRow;
@@ -56,6 +59,7 @@ public class StatementImportService {
     private final CategoryRepository categoryRepository;
     private final ExpenseRepository expenseRepository;
     private final IncomeRepository incomeRepository;
+    private final AccountMovementRepository accountMovementRepository;
     private final ExpenseService expenseService;
     private final IncomeService incomeService;
 
@@ -66,6 +70,7 @@ public class StatementImportService {
             CategoryRepository categoryRepository,
             ExpenseRepository expenseRepository,
             IncomeRepository incomeRepository,
+            AccountMovementRepository accountMovementRepository,
             ExpenseService expenseService,
             IncomeService incomeService
     ) {
@@ -75,6 +80,7 @@ public class StatementImportService {
         this.categoryRepository = categoryRepository;
         this.expenseRepository = expenseRepository;
         this.incomeRepository = incomeRepository;
+        this.accountMovementRepository = accountMovementRepository;
         this.expenseService = expenseService;
         this.incomeService = incomeService;
     }
@@ -184,6 +190,11 @@ public class StatementImportService {
         List<Expense> existingExpenses = expenseRepository.findByUser_IdAndDateBetween(userId, windowStart, windowEnd);
         List<Income> existingIncomes = incomeRepository.findByUser_IdAndDateBetween(userId, windowStart, windowEnd);
 
-        return duplicateDetector.detectDuplicates(transactions, existingExpenses, existingIncomes);
+        List<AccountMovement> existingTransfers = accountMovementRepository
+                .findAllByAccount_User_IdAndTypeInAndDateBetween(
+                        userId, List.of(AccountMovementType.TRANSFER_OUT, AccountMovementType.TRANSFER_IN),
+                        windowStart, windowEnd);
+        return duplicateDetector.detectDuplicates(
+                transactions, existingExpenses, existingIncomes, existingTransfers);
     }
 }

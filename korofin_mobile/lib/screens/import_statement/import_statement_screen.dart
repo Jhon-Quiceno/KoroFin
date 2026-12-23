@@ -9,6 +9,7 @@ import '../../data/formatters.dart';
 import '../../models/movement.dart';
 import '../../models/statement.dart';
 import '../../state/movements/movements_controller.dart';
+import '../../state/reports/financial_totals.dart';
 import '../../state/statement/statement_controller.dart';
 import '../../theme/app_spacing.dart';
 import '../../theme/app_text_styles.dart';
@@ -108,6 +109,7 @@ class _ImportStatementScreenState
       // Refrescar las listas de movimientos ya cargadas.
       ref.invalidate(movementsProvider(MovementType.expense));
       ref.invalidate(movementsProvider(MovementType.income));
+      invalidateFinancialTotals(ref.invalidate);
       setState(() {
         _createdCount = created;
         _stage = _Stage.done;

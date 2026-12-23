@@ -296,7 +296,10 @@ Diseño de producto en `docs/plan-evolucion.md`; esta sección documenta lo impl
   crea un `Expense` ni un `Income`, así que reportes, tasa de ahorro y análisis no se distorsionan
   (se ajustan explícitamente en la fase 4). Para que dos traspasos opuestos (A→B y B→A) no queden
   en deadlock, los `UPDATE` de saldo se aplican siempre empezando por la cuenta de id menor.
-- **Sin cambios en esta fase:** reportes, análisis, contexto de IA y extractos.
+- **Reportes, IA y extractos (fase 4):** `savingsRate` mide el aporte neto a cuentas `SAVINGS`
+  (`savedInAccounts`) cuando el usuario tiene alguna, y si no, ingresos menos gastos; va acotada a
+  ±9999,99 %. El contexto de IA incluye cuentas, metas y tarjetas, sin banco ni dígitos.
+  `DuplicateDetector` reconoce por monto y fecha los movimientos ligados y los traspasos propios.
 - **Anular (V11):** `POST /api/expenses/{id}/void` y `POST /api/incomes/{id}/void` borran el
   movimiento y revierten el saldo del libro con un asiento inverso fechado como el original
   (cuenta: `REVERSAL_IN`/`REVERSAL_OUT`; deuda: un cargo; tarjeta: `REVERSAL` por el monto más el

@@ -68,7 +68,8 @@ class ReportControllerTest {
     void getMonthlyReturns200() throws Exception {
         MonthlyReportResponse report = new MonthlyReportResponse(
                 2026, 7, BigDecimal.valueOf(1000), BigDecimal.valueOf(600), BigDecimal.valueOf(400),
-                BigDecimal.valueOf(40), List.of(new CategoryTotalResponse(1L, "Comida", BigDecimal.valueOf(300)))
+                BigDecimal.valueOf(40), List.of(new CategoryTotalResponse(1L, "Comida", BigDecimal.valueOf(300))),
+                BigDecimal.valueOf(250)
         );
         when(reportService.getMonthlyReport(any(YearMonth.class))).thenReturn(report);
 
