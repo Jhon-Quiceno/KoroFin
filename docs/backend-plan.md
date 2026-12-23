@@ -1030,6 +1030,14 @@ una medición: revisar `active_time` del proyecto en Neon tras unos días y, si 
 Si el ping tiene timeout corto (cron-job.org limita a 30 s) no importa: la petición ya despertó el
 servicio aunque el ping marque timeout.
 
+**Alternativa: mantener solo Render despierto con `/actuator/health/liveness`.** Este endpoint
+es público y no consulta la base de datos. Un ping cada 14 min contra él mantiene el servicio de
+Render activo (no llega a los 15 min de inactividad) sin encender Neon, que se suspende a los 5 min
+sin consultas. Consume ~744 h de las 750 h gratuitas de Render al mes (solo si no hay otro
+servicio gratuito en el mismo workspace). Lo que sí despierta Neon son los 5 jobs programados
+(una vez al día cada uno) y cualquier petición real de la app. `/actuator/health` (el del workflow
+de vigilancia) sí consulta la base de datos: no usarlo para este ping.
+
 **2. `.github/workflows/backend-health-watch.yml` (vigilancia).**
 
 Cada 6 h verifica el health y **falla el workflow** si el backend no responde 200 (por ejemplo,
