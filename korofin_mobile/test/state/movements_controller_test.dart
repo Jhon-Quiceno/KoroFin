@@ -19,6 +19,7 @@ import 'package:korofin_mobile/models/user.dart';
 import 'package:korofin_mobile/state/auth/auth_controller.dart';
 import 'package:korofin_mobile/state/auth/auth_state.dart';
 import 'package:korofin_mobile/state/movements/movements_controller.dart';
+import 'package:korofin_mobile/state/offline_queue/offline_queue_controller.dart';
 import 'package:korofin_mobile/state/offline_queue/offline_queue_repository_provider.dart';
 
 Movement _mv(int id) => Movement(
@@ -81,6 +82,15 @@ class _OfflineExpenseRepository extends _FakeExpenseRepository {
   Future<Movement> create(MovementDraft draft) async {
     createCalls++;
     throw const ApiException(message: 'sin conexión', isNetworkError: true);
+  }
+}
+
+class _TimeoutExpenseRepository extends _FakeExpenseRepository {
+  @override
+  Future<Movement> create(MovementDraft draft) async {
+    createCalls++;
+    throw const ApiException(
+        message: 'timeout', isNetworkError: true, ambiguousAfterSend: true);
   }
 }
 
@@ -196,7 +206,8 @@ class _ThrowingOfflineQueueStore extends InMemoryOfflineQueueStore {
           {required int userId,
           required MovementType type,
           required MovementDraft draft,
-          required DateTime createdAt}) =>
+          required DateTime createdAt,
+          bool needsConfirmation = false}) =>
       throw StateError('disco lleno');
 }
 
@@ -358,6 +369,53 @@ void main() {
       expect(cards.listCalls, 1);
       expect(debts.listCalls, 1);
     });
+  });
+
+  test(
+      'un timeout tras enviar no se reenvía solo: pudo haber movido el saldo',
+      () async {
+    final store = InMemoryOfflineQueueStore();
+    final repo = _TimeoutExpenseRepository();
+    final container = _offlineContainer(repo, store);
+    await container.read(movementsProvider(MovementType.expense).future);
+
+    final AddOutcome outcome = await container
+        .read(movementsProvider(MovementType.expense).notifier)
+        .add(MovementDraft(
+            amount: 100, date: DateTime(2026, 9, 1), accountId: 4));
+
+    expect(outcome, AddOutcome.unconfirmed);
+    expect((await store.pendingFor(7)).single.needsConfirmation, isTrue);
+
+    await container.read(offlineQueueRepositoryProvider).sync(7);
+    expect(repo.createCalls, 1);
+
+    // Si el usuario ve que ya estaba guardado, lo descarta sin reenviarlo.
+    await container
+        .read(offlineQueueControllerProvider.notifier)
+        .discardRetained();
+    expect(await store.pendingFor(7), isEmpty);
+    expect(repo.createCalls, 1);
+    expect(container.read(offlineQueueControllerProvider).hasPending, isFalse);
+  });
+
+  test('descartar lo retenido no toca lo que se sincroniza solo', () async {
+    final store = InMemoryOfflineQueueStore();
+    Future<int> enqueue({bool held = false}) => store.enqueue(
+          userId: 7,
+          type: MovementType.expense,
+          draft: MovementDraft(amount: 1, date: DateTime(2026, 9, 1)),
+          createdAt: DateTime(2026, 9, 1),
+          needsConfirmation: held,
+        );
+    final int waiting = await enqueue();
+    await enqueue(held: true);
+    await store.markFailed(await enqueue(), 'Saldo insuficiente');
+    final container = _offlineContainer(_OfflineExpenseRepository(), store);
+
+    await container.read(offlineQueueRepositoryProvider).discardRetained(7);
+
+    expect((await store.pendingFor(7)).single.id, waiting);
   });
 
   test('add encola el borrador enlazado con cardId, cuotas y debtId',

@@ -81,6 +81,15 @@ class FakeBackendAdapter implements HttpClientAdapter {
     _get('/api/cards/(\\d+)/movements/(\\d+)/installments',
         (m, o) => fx.installments());
 
+    // Cuentas y ahorros.
+    _get('/api/accounts', (m, o) => fx.page(fx.accounts()));
+    _get('/api/accounts/(\\d+)', (m, o) {
+      final int id = int.parse(m.group(1)!);
+      return fx.accounts().firstWhere((a) => a['id'] == id);
+    });
+    _get('/api/accounts/(\\d+)/movements',
+        (m, o) => fx.page(fx.accountMovements()));
+
     // Servicios recurrentes.
     _get('/api/recurring', (m, o) => fx.page(fx.recurring()));
 
