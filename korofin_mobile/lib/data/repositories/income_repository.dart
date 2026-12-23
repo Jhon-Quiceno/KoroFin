@@ -44,4 +44,9 @@ class IncomeRepository {
   Future<void> delete(int id) async {
     await _client.delete('/api/incomes/$id');
   }
+
+  /// Lo borra y revierte el saldo del libro al que esté ligado.
+  Future<void> voidMovement(int id) async {
+    await _client.post('/api/incomes/$id/void');
+  }
 }

@@ -68,7 +68,8 @@ enum CardMovementKind {
   installmentPurchase('INSTALLMENT_PURCHASE', 'Compra a cuotas'),
   payment('PAYMENT', 'Pago'),
   interest('INTEREST', 'Interés'),
-  fee('FEE', 'Cargo');
+  fee('FEE', 'Cargo'),
+  reversal('REVERSAL', 'Compra anulada');
 
   const CardMovementKind(this.wire, this.label);
   final String wire;
@@ -77,7 +78,8 @@ enum CardMovementKind {
   static CardMovementKind fromWire(String? v) => CardMovementKind.values
       .firstWhere((k) => k.wire == v, orElse: () => CardMovementKind.purchase);
 
-  bool get reducesBalance => this == CardMovementKind.payment;
+  bool get reducesBalance =>
+      this == CardMovementKind.payment || this == CardMovementKind.reversal;
 }
 
 /// Movimiento del ledger (inmutable) de una tarjeta: `CardMovementResponse`.
@@ -113,7 +115,8 @@ class CardMovement {
       );
 }
 
-enum InstallmentStatus { pending, billed }
+/// `cancelled`: la compra se anuló y la cuota ya no se cobra.
+enum InstallmentStatus { pending, billed, cancelled }
 
 /// Una cuota de un plan: `InstallmentResponse`.
 class Installment {
@@ -138,8 +141,10 @@ class Installment {
         capitalAmount: (json['capitalAmount'] as num).toDouble(),
         interestAmount: (json['interestAmount'] as num).toDouble(),
         dueDate: DateTime.parse(json['dueDate'] as String),
-        status: (json['status'] as String?) == 'BILLED'
-            ? InstallmentStatus.billed
-            : InstallmentStatus.pending,
+        status: switch (json['status'] as String?) {
+          'BILLED' => InstallmentStatus.billed,
+          'CANCELLED' => InstallmentStatus.cancelled,
+          _ => InstallmentStatus.pending,
+        },
       );
 }

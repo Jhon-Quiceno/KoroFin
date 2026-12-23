@@ -71,7 +71,9 @@ enum AccountMovementType {
   transferIn('TRANSFER_IN', 'Traspaso recibido', isCredit: true),
   transferOut('TRANSFER_OUT', 'Traspaso enviado', isCredit: false),
   adjustmentIn('ADJUSTMENT_IN', 'Ajuste a favor', isCredit: true),
-  adjustmentOut('ADJUSTMENT_OUT', 'Ajuste en contra', isCredit: false);
+  adjustmentOut('ADJUSTMENT_OUT', 'Ajuste en contra', isCredit: false),
+  reversalIn('REVERSAL_IN', 'Gasto anulado', isCredit: true),
+  reversalOut('REVERSAL_OUT', 'Ingreso anulado', isCredit: false);
 
   const AccountMovementType(this.wire, this.label, {required this.isCredit});
 

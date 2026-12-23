@@ -38,6 +38,9 @@ class _Expenses implements ExpenseRepository {
       date: draft.date);
 
   @override
+  Future<void> voidMovement(int id) async {}
+
+  @override
   dynamic noSuchMethod(Invocation invocation) => throw UnimplementedError();
 }
 
@@ -50,6 +53,9 @@ class _Incomes implements IncomeRepository {
   @override
   Future<Movement> create(MovementDraft draft) async => Movement(
       id: 1, type: MovementType.income, amount: draft.amount, date: draft.date);
+
+  @override
+  Future<void> voidMovement(int id) async {}
 
   @override
   dynamic noSuchMethod(Invocation invocation) => throw UnimplementedError();
@@ -158,6 +164,18 @@ void main() {
 
       expect(repo.listCalls, 2);
       expect(repo.getCalls, 3); // solo el detalle de la cuenta 1
+    });
+  }
+
+  for (final MovementType type in MovementType.values) {
+    test('anular un ${type.name} recarga cuentas y detalles', () async {
+      await container.read(movementsProvider(type).future);
+
+      await container.read(movementsProvider(type).notifier).voidMovement(1);
+      await readAll();
+
+      expect(repo.listCalls, 2);
+      expect(repo.getCalls, 4);
     });
   }
 

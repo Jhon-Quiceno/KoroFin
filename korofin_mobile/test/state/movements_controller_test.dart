@@ -34,6 +34,9 @@ class _FakeExpenseRepository implements ExpenseRepository {
   int createCalls = 0;
 
   @override
+  Future<void> voidMovement(int id) async {}
+
+  @override
   Future<PageResponse<Movement>> list({
     int page = 0,
     int size = 20,

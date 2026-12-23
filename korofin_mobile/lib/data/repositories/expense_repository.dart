@@ -48,4 +48,9 @@ class ExpenseRepository {
   Future<void> delete(int id) async {
     await _client.delete('/api/expenses/$id');
   }
+
+  /// Lo borra y revierte el saldo del libro al que esté ligado.
+  Future<void> voidMovement(int id) async {
+    await _client.post('/api/expenses/$id/void');
+  }
 }
