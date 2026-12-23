@@ -8,6 +8,7 @@ import '../../models/debt.dart';
 import '../../models/movement.dart';
 import '../../state/debts/debts_controller.dart';
 import '../../state/movements/movements_controller.dart';
+import '../../state/reports/financial_totals.dart';
 import '../../theme/app_spacing.dart';
 import '../../theme/app_text_styles.dart';
 import '../../theme/app_theme.dart';
@@ -30,6 +31,7 @@ class DebtDetailScreen extends ConsumerWidget {
       ref.invalidate(debtsProvider);
       // Un abono crea su gasto derivado: la lista de gastos debe recargarse.
       ref.invalidate(movementsProvider(MovementType.expense));
+      invalidateFinancialTotals(ref.invalidate);
     } on ApiException catch (e) {
       if (context.mounted) {
         ScaffoldMessenger.of(context)

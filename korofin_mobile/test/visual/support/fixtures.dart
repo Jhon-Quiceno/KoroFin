@@ -139,6 +139,7 @@ Map<String, dynamic> analysisSummary() {
     'totalExpense': 8120,
     'totalSavings': 248500,
     'savingsRate': 34.5,
+    'savedInAccounts': 300000,
     'topExpenseCategories': topCategories(),
     'monthlySeries': monthlySeries(),
   };
@@ -153,6 +154,7 @@ Map<String, dynamic> monthlyReport() {
     'totalExpense': 8120,
     'totalSavings': 4280,
     'savingsRate': 34.5,
+    'savedInAccounts': 300000,
     'topExpenseCategories': topCategories(),
   };
 }

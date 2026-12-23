@@ -14,6 +14,7 @@ import '../cards/cards_controller.dart';
 import '../debts/debts_controller.dart';
 import '../offline_queue/offline_queue_controller.dart';
 import '../offline_queue/offline_queue_repository_provider.dart';
+import '../reports/financial_totals.dart';
 
 /// Resultado de [MovementsController.add], con el texto para el usuario.
 enum AddOutcome {
@@ -104,6 +105,7 @@ class MovementsController
       state =
           AsyncValue<List<Movement>>.data(<Movement>[created, ..._current]);
       _invalidateLinked(draft);
+      invalidateFinancialTotals(ref.invalidate);
       return AddOutcome.created;
     } on ApiException catch (error) {
       if (!error.isNetworkError) {
@@ -179,6 +181,7 @@ class MovementsController
     state = AsyncValue<List<Movement>>.data(<Movement>[
       for (final Movement m in _current) if (m.id == id) updated else m,
     ]);
+    invalidateFinancialTotals(ref.invalidate);
   }
 
   /// Anula un movimiento ligado a una cuenta, deuda o tarjeta. La respuesta no
@@ -206,6 +209,7 @@ class MovementsController
       ref.invalidate(cardDetailProvider);
       ref.invalidate(debtsProvider);
       ref.invalidate(debtDetailProvider);
+      invalidateFinancialTotals(ref.invalidate);
     }
   }
 
@@ -218,5 +222,6 @@ class MovementsController
     state = AsyncValue<List<Movement>>.data(
       _current.where((Movement m) => m.id != id).toList(growable: false),
     );
+    invalidateFinancialTotals(ref.invalidate);
   }
 }

@@ -52,7 +52,10 @@ class KpiCard extends StatelessWidget {
               overflow: TextOverflow.ellipsis),
           if (trend != null) ...[
             const SizedBox(height: AppSpacing.xs),
-            Text(trend!, style: AppTextStyles.labelSmall(color)),
+            Text(trend!,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppTextStyles.labelSmall(color)),
           ],
         ],
       ),
