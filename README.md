@@ -52,7 +52,7 @@ Este proyecto reemplaza a `FinSmart`, su predecesor (que incluía un frontend we
   <tr>
     <td align="center"><strong>📈 Reportes</strong><br />Análisis, comparativas, exportación CSV</td>
     <td align="center"><strong>🔔 Notificaciones</strong><br />Vencimientos, alertas de sobregasto, predicciones</td>
-    <td align="center"><strong>⚙️ Configuración</strong><br />Perfil, categorías, Telegram, preferencias</td>
+    <td align="center"><strong>⚙️ Configuración</strong><br />Perfil, categorías, preferencias</td>
   </tr>
 </table>
 
@@ -79,12 +79,7 @@ Este proyecto reemplaza a `FinSmart`, su predecesor (que incluía un frontend we
 │   PostgreSQL 16  │             │    Multi-Provider AI    │
 │  + Flyway Migs   │             │ NVIDIA·Gemini·OpenCode  │
 └─────────────────┘             │  ·OpenRouter·Groq       │
-           │                    └────────────────────────┘
-           │
-┌──────────▼──────────────────────────────────────────────┐
-│         Telegram (opcional, servidor-a-servidor vía n8n)  │
-│         Registro de gastos por chat, consultas rápidas    │
-└────────────────────────────────────────────────────────────┘
+                                └────────────────────────┘
 ```
 
 <br />
@@ -126,7 +121,6 @@ Este proyecto reemplaza a `FinSmart`, su predecesor (que incluía un frontend we
 | OpenCode API | Proveedor de IA |
 | OpenRouter | Proveedor de IA (con visión) |
 | Groq | Proveedor de IA |
-| n8n + Telegram | Registro de gastos por chat (opcional) |
 | Resend SMTP | Envío de correos transaccionales (opcional, degrada si no está configurado) |
 
 Los 5 proveedores de IA están orquestados con **failover automático en cascada**: si uno falla, se prueba el siguiente, con prioridad configurable global o por tipo de tarea (chat, categorización, insights, extracción de extractos).
@@ -152,7 +146,6 @@ Los 5 proveedores de IA están orquestados con **failover automático en cascada
 | `ai` | Chat contextual, categorización automática, insights, escaneo de recibos, orquestación multi-proveedor |
 | `notification` | Notificaciones in-app, email y push, con preferencias por canal |
 | `recurringpayment` | Servicios y pagos recurrentes |
-| `integration` | Telegram (vínculo de cuenta, registro de gastos por chat) |
 | `report` | Reportes exportables (CSV/JSON) |
 | `analysis` | Resumen financiero mensual, predicción de fin de mes, recomendaciones |
 
@@ -229,10 +222,10 @@ KoroFin/
 │   │   │   ├── entity/
 │   │   │   └── mapper/
 │   │   ├── expense/ debt/ card/ income/ statement/ ai/ report/
-│   │   │   notification/ recurringpayment/ integration/ analysis/  ← mismo patrón por dominio
+│   │   │   notification/ recurringpayment/ analysis/  ← mismo patrón por dominio
 │   │   ├── scheduling/            ← Jobs que cruzan dominios (no anidados en ninguno)
 │   │   └── common/
-│   │       ├── security/          ← JWT, rate limiting, filtro de Telegram
+│   │       ├── security/          ← JWT, rate limiting
 │   │       ├── config/
 │   │       └── exception/
 │   ├── src/main/resources/

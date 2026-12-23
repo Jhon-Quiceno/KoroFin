@@ -10,7 +10,7 @@ import java.util.Locale;
 
 /**
  * Ruta canónica de un request, solo para <b>decidir</b> qué regla de seguridad aplica
- * ({@link RateLimitFilter}, {@link TelegramWebhookFilter}).
+ * ({@link RateLimitFilter}).
  *
  * <p>Por qué existe: {@code request.getRequestURI()} devuelve la ruta tal como llegó, sin decodificar,
  * mientras que el enrutamiento de Spring MVC y el matcher de Spring Security trabajan con la ruta

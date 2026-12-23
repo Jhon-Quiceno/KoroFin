@@ -26,8 +26,7 @@ import java.util.stream.Collectors;
  * IA con capacidad de visión — usado por {@code ReceiptScanController} (captura nativa desde la
  * app móvil) para {@code POST /api/receipts/scan}.
  *
- * <p>Sigue el mismo patrón defensivo que {@code AiCategorizationService#classifyMovement}:
- * construye un prompt de sistema que restringe estrictamente el formato de respuesta a JSON, llama
+ * <p>Trabaja a la defensiva: construye un prompt de sistema que restringe estrictamente el formato de respuesta a JSON, llama
  * al proveedor de IA y parsea la respuesta de forma tolerante, ya que un modelo de lenguaje nunca
  * garantiza al 100% cumplir el formato instruido.
  *
