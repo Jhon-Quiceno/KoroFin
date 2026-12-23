@@ -16,20 +16,19 @@ class BalanceCard extends StatefulWidget {
     required this.balance,
     required this.income,
     required this.expense,
-    this.variationPercent,
-    this.updatedLabel,
+    this.previousBalance,
+    this.previousLabel,
   });
 
   final double balance;
   final double income;
   final double expense;
 
-  /// Variación porcentual a mostrar en el badge (p. ej. 4.4 → "+4,4 %").
-  /// Si es `null` no se muestra el badge.
-  final double? variationPercent;
-
-  /// Texto de actualización (p. ej. "Actualizado hace 2 min"). Opcional.
-  final String? updatedLabel;
+  /// Balance del mes anterior y su nombre ("noviembre"), para mostrar la
+  /// diferencia. Se compara en dinero y no en porcentaje: con balances negativos
+  /// o cercanos a cero un porcentaje no significa nada. Sin él no hay insignia.
+  final double? previousBalance;
+  final String? previousLabel;
 
   @override
   State<BalanceCard> createState() => _BalanceCardState();
@@ -41,7 +40,9 @@ class _BalanceCardState extends State<BalanceCard> {
   @override
   Widget build(BuildContext context) {
     final koro = context.koroColors;
-    final double? variation = widget.variationPercent;
+    final double? previous = widget.previousBalance;
+    final double? variation =
+        previous == null ? null : widget.balance - previous;
     return GlassCard(
       strong: true,
       radius: AppRadii.xl,
@@ -81,28 +82,18 @@ class _BalanceCardState extends State<BalanceCard> {
               style: AppTextStyles.numericLarge(koro.foreground),
             ),
           ),
-          if (variation != null || widget.updatedLabel != null) ...[
+          if (variation != null && !_hidden) ...[
             const SizedBox(height: AppSpacing.sm),
-            Row(
-              children: [
-                if (variation != null)
-                  AppBadge(
-                    label:
-                        '${variation >= 0 ? '+' : ''}${variation.toStringAsFixed(1).replaceAll('.', ',')} %',
-                    color: variation >= 0 ? koro.success : koro.danger,
-                    icon: variation >= 0
-                        ? Icons.trending_up_rounded
-                        : Icons.trending_down_rounded,
-                  ),
-                if (variation != null && widget.updatedLabel != null)
-                  const SizedBox(width: AppSpacing.sm),
-                if (widget.updatedLabel != null)
-                  Flexible(
-                    child: Text(widget.updatedLabel!,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppTextStyles.caption(koro.mutedForeground)),
-                  ),
-              ],
+            AppBadge(
+              label: variation == 0
+                  ? 'Igual que en ${widget.previousLabel}'
+                  : '${AppFormatters.currency(variation.abs())} '
+                      '${variation > 0 ? 'más' : 'menos'} que en '
+                      '${widget.previousLabel}',
+              color: variation >= 0 ? koro.success : koro.danger,
+              icon: variation >= 0
+                  ? Icons.trending_up_rounded
+                  : Icons.trending_down_rounded,
             ),
           ],
           const SizedBox(height: AppSpacing.xl),

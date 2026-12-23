@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:path_provider/path_provider.dart';
@@ -8,6 +9,8 @@ import 'package:share_plus/share_plus.dart';
 
 import '../../core/network/api_exception.dart';
 import '../../data/formatters.dart';
+import '../../data/monthly_report_pdf.dart';
+import '../../data/repositories/report_repository.dart';
 import '../../models/analysis.dart';
 import '../../models/report.dart';
 import '../../state/reports/report_controller.dart';
@@ -17,6 +20,7 @@ import '../../theme/app_theme.dart';
 import '../../widgets/cards/kpi_card.dart';
 import '../../widgets/cards/glass_card.dart';
 import '../../widgets/charts/trend_line_chart.dart';
+import 'export_sheet.dart';
 
 /// Pantalla 12 — Reportes: selector de mes, KPIs, tendencia de ahorro de 6
 /// meses y la tabla de movimientos del período.
@@ -30,20 +34,40 @@ class ReportsScreen extends ConsumerStatefulWidget {
 class _ReportsScreenState extends ConsumerState<ReportsScreen> {
   bool _exporting = false;
 
-  Future<void> _export(DateTime month) async {
+  /// Pide qué exportar, lo genera y abre el selector de compartir del sistema.
+  /// El archivo solo vive en la carpeta temporal del teléfono.
+  Future<void> _export(DateTime month, ReportData? data) async {
+    final ExportChoice? choice = await showExportSheet(context, month: month);
+    if (choice == null || !mounted) return;
     setState(() => _exporting = true);
     try {
-      final DateTime from = DateTime(month.year, month.month);
-      final DateTime to = DateTime(month.year, month.month + 1, 0);
-      final String csv = await ref
-          .read(reportRepositoryProvider)
-          .exportCsv(from: from, to: to);
+      final ReportRepository repo = ref.read(reportRepositoryProvider);
+      final (:from, :to) = choice.range(month);
+      final String period = choice.wholeYear
+          ? '${month.year}'
+          : DateFormat('yyyy-MM').format(month);
+      final (String fileName, List<int> bytes) = switch (choice.kind) {
+        ExportKind.pdf => (
+            'korofin-reporte-$period.pdf',
+            await buildMonthlyReportPdf(
+              monthly: data!.monthly,
+              movements: data.movements,
+              font: await rootBundle.load('assets/fonts/HankenGrotesk.ttf'),
+            ),
+          ),
+        ExportKind.movementsCsv => (
+            'korofin-movimientos-$period.csv',
+            csvBytes(await repo.exportCsv(from: from, to: to)),
+          ),
+        ExportKind.accountsCsv => (
+            'korofin-cuentas-$period.csv',
+            csvBytes(await repo.exportAccountsCsv(from: from, to: to)),
+          ),
+      };
 
       final Directory dir = await getTemporaryDirectory();
-      final String fileName =
-          'korofin-reporte-${DateFormat('yyyy-MM').format(month)}.csv';
       final File file = File('${dir.path}/$fileName');
-      await file.writeAsString(csv);
+      await file.writeAsBytes(bytes);
 
       if (!mounted) return;
       await SharePlus.instance.share(
@@ -81,7 +105,9 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
         actions: [
           IconButton(
             tooltip: 'Exportar reporte',
-            onPressed: _exporting ? null : () => _export(month),
+            onPressed: _exporting || !report.hasValue
+                ? null
+                : () => _export(month, report.valueOrNull),
             icon: _exporting
                 ? const SizedBox(
                     width: 20,

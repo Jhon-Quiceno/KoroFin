@@ -30,6 +30,8 @@ import 'package:korofin_mobile/screens/debts_hub/new_subscription_sheet.dart';
 import 'package:korofin_mobile/screens/movements/movements_screen.dart';
 import 'package:korofin_mobile/screens/movements/transaction_form_sheet.dart';
 import 'package:korofin_mobile/screens/quick_add/quick_add_sheet.dart';
+import 'package:korofin_mobile/screens/reports/export_sheet.dart';
+import 'package:korofin_mobile/screens/reports/reports_screen.dart';
 import 'package:korofin_mobile/screens/shell/splash_screen.dart';
 import 'package:korofin_mobile/theme/app_theme.dart';
 
@@ -136,6 +138,10 @@ final List<_Shot> _shots = <_Shot>[
   const _Shot('receipt-scan', location: '/receipt-scan'),
 
   // Hojas modales abiertas sobre su pantalla
+  _Shot('sheet-export',
+      location: '/reports',
+      action: (t, a) => _openSheet(t, ReportsScreen,
+          (c) => showExportSheet(c, month: DateTime(2026, 12)))),
   _Shot('sheet-new-expense',
       location: '/movements',
       action: (t, a) => _openSheet(

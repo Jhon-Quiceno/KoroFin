@@ -86,34 +86,37 @@ Riesgo: migración de datos nueva y cambio de contrato; revisión independiente 
 - Presupuesto mensual por categoría con avance y alerta al 80 % y 100 % (reutiliza notificaciones).
 - Metas = cuentas de ahorro con `target_amount`/`target_date`; no se crea una entidad aparte.
 
-## Fase 6 — Exportar datos
+## Fase 6 — Exportar datos (hecha)
 
-- Exportación CSV/PDF de movimientos y cuentas (la base de reportes ya existe en `ReportService`).
-- Entrega con el selector de compartir del sistema; el archivo no se guarda en el servidor.
+- Desde Reportes: PDF del mes, y CSV de movimientos o de cuentas (`GET /api/accounts/export`) por mes
+  o por año. El PDF se arma en el teléfono. Nada se guarda en el servidor.
 
-## Fase 7 — Dashboard: variación
+## Fase 7 — Dashboard: variación (hecha)
 
-- Insignia de variación del balance contra el mes anterior en la tarjeta héroe. Es solo presentación
-  y depende de la Fase 4 para que los traspasos no la distorsionen.
+- La tarjeta de balance dice cuánto más o menos que el mes anterior. En dinero y no en porcentaje: con
+  balances negativos o cercanos a cero un porcentaje no significa nada.
 
-## Fase 8 — IA: visión con más proveedores
+## Fase 8 — IA: visión con más proveedores (hecha en parte)
 
-- Añadir Groq y OpenCode como proveedores de visión para recibos cuando el modelo lo permita.
-- Prerrequisito: que el proveedor tenga cuota gratuita estable y que `tool/ai/check_providers.py`
-  confirme la lectura de un recibo real. Hoy solo Gemini cumple.
+- Groq (`qwen/qwen3.8-27b`) es el respaldo de Gemini para recibos: leyó bien uno de prueba en 0,6 s.
+- OpenCode queda fuera: su cuota gratuita responde 429 y no cumple el prerrequisito. NVIDIA y
+  OpenRouter tienen visión configurada, pero el 2026-12-23 respondían 503 o 429.
 
-## Fase 9 — Observabilidad
+## Fase 9 — Observabilidad (hecha)
 
-- Reporte de fallos de la app (por ejemplo Sentry con cuenta gratuita), sin datos financieros en los
-  eventos. Backend: logs estructurados y alerta del workflow de vigilancia ya existente.
+- La app manda sus fallos a `POST /api/client-errors` (clase y traza, nunca el mensaje) y quedan en el
+  log de Render: buscar `client_error`. Se prefirió a Sentry: sin cuenta ni terceros con datos.
+- En producción cada línea del log es JSON (formato ECS). Los 429 dejan `rate_limited` con la IP
+  recortada.
 
 ## Fase 10 — Fiabilidad del hosting
 
-- Hoy: Render gratis (arranque en frío de ~3 min) + Neon. El ping de keep-alive contra
-  `/actuator/health/liveness` mantiene Render despierto sin encender Neon.
-- Medir a 2 semanas el consumo de Neon y de horas de Render antes de decidir un plan de pago.
-- Si el arranque en frío sigue molestando: plan de pago de Render o autohospedaje (documentado en
-  `korofin-self-hosted-deploy`).
+- Hecho: `backend-deploy-watch.yml` mantiene tráfico durante cada despliegue y falla si en 20 min no
+  responde el commit nuevo (`GET /api/version`). Evita que Render duerma el servicio a mitad de un
+  despliegue, como en la caída del 2026-12-23.
+- Regla: borrar una tabla o columna va en una entrega **posterior** a la que deja de usarla.
+- Pendiente (necesita tiempo): medir a 2 semanas el consumo de Neon y las horas de Render antes de
+  decidir un plan de pago o autohospedaje.
 
 ## Pendientes de seguridad
 

@@ -225,6 +225,11 @@ class _DashboardBody extends StatelessWidget {
             balance: s.totalSavings,
             income: s.totalIncome,
             expense: s.totalExpense,
+            previousBalance: s.previousMonth?.savings,
+            previousLabel: s.previousMonth == null
+                ? null
+                : DateFormat('MMMM', 'es_CO')
+                    .format(DateTime(2020, s.previousMonth!.month)),
           ),
           if (insight != null) ...[
             const SizedBox(height: AppSpacing.xxxl),
