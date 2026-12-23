@@ -66,7 +66,7 @@ class ReportServiceTest {
         FinancialSummaryResponse summary = new FinancialSummaryResponse(
                 2026, 7, BigDecimal.valueOf(1000), BigDecimal.valueOf(600), BigDecimal.valueOf(400),
                 BigDecimal.valueOf(40), List.of(new CategoryTotalResponse(1L, "Comida", BigDecimal.valueOf(300))),
-                List.of()
+                List.of(), BigDecimal.valueOf(250)
         );
         when(financialAnalysisService.getSummary(USER_ID, period)).thenReturn(summary);
 
@@ -75,6 +75,7 @@ class ReportServiceTest {
         assertThat(report.totalIncome()).isEqualByComparingTo("1000");
         assertThat(report.totalExpense()).isEqualByComparingTo("600");
         assertThat(report.topExpenseCategories()).hasSize(1);
+        assertThat(report.savedInAccounts()).isEqualByComparingTo("250");
         verify(expenseRepository, never()).sumAmountByUserAndPeriod(eq(USER_ID), any(), any());
         verify(incomeRepository, never()).sumAmountByUserAndPeriod(eq(USER_ID), any(), any());
     }
