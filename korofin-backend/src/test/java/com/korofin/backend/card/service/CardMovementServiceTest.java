@@ -404,6 +404,137 @@ class CardMovementServiceTest {
                 .isInstanceOf(InstallmentPlanNotFoundException.class);
     }
 
+    /**
+     * Regla central de la fase 1: una compra que llega desde un gasto ya creado se enlaza a ESE
+     * gasto; no se crea un segundo {@code Expense}.
+     */
+    @Test
+    void registerPurchaseForExpenseLinksTheExistingExpenseAndDoesNotCreateASecondOne() {
+        buildService();
+        Expense existing = existingExpense(90L, "250000", "Mercado");
+
+        when(creditCardRepository.findByIdAndUser_Id(8L, 1L)).thenReturn(Optional.of(card(8L, "0")));
+        when(creditCardRepository.incrementBalanceWithinLimit(8L, new BigDecimal("250000"))).thenReturn(1);
+        when(creditCardRepository.findById(8L)).thenReturn(Optional.of(card(8L, "250000")));
+        when(cardMovementMapper.toEntity(any(CardPurchaseRequest.class))).thenReturn(new CardMovement());
+        when(cardMovementRepository.save(any(CardMovement.class))).thenAnswer(invocation -> {
+            CardMovement saved = invocation.getArgument(0);
+            saved.setId(30L);
+            return saved;
+        });
+        when(expenseRepository.save(existing)).thenReturn(existing);
+        when(cardMovementMapper.toResponse(any(CardMovement.class))).thenReturn(
+                mappedResponse(30L, CardMovementType.PURCHASE, "250000")
+        );
+
+        CardMovementResponse response = cardMovementService.registerPurchaseForExpense(1L, 8L, existing, null);
+
+        verify(creditCardRepository).incrementBalanceWithinLimit(8L, new BigDecimal("250000"));
+        // El unico guardado de Expense es el del gasto existente, ahora enlazado al movimiento.
+        verify(expenseRepository).save(existing);
+        verify(expenseRepository, org.mockito.Mockito.times(1)).save(any(Expense.class));
+        verify(userRepository, never()).getReferenceById(anyLong());
+        assertThat(existing.getCardMovement().getId()).isEqualTo(30L);
+        assertThat(existing.getDescription()).isEqualTo("Mercado");
+
+        ArgumentCaptor<CardPurchaseRequest> requestCaptor = ArgumentCaptor.forClass(CardPurchaseRequest.class);
+        verify(cardMovementMapper).toEntity(requestCaptor.capture());
+        assertThat(requestCaptor.getValue().amount()).isEqualByComparingTo("250000");
+        assertThat(requestCaptor.getValue().date()).isEqualTo(TODAY);
+        assertThat(requestCaptor.getValue().description()).isEqualTo("Mercado");
+
+        ArgumentCaptor<CardMovement> movementCaptor = ArgumentCaptor.forClass(CardMovement.class);
+        verify(cardMovementRepository).save(movementCaptor.capture());
+        assertThat(movementCaptor.getValue().getType()).isEqualTo(CardMovementType.PURCHASE);
+        assertThat(response.expenseId()).isEqualTo(90L);
+        assertThat(response.cardBalanceAfter()).isEqualByComparingTo("250000");
+        assertThat(response.installmentPlanId()).isNull();
+    }
+
+    @Test
+    void registerPurchaseForExpenseWithInstallmentsPersistsThePlanAndLinksTheExistingExpense() {
+        buildService();
+        Expense existing = existingExpense(91L, "300000", "TV");
+        List<Installment> schedule = List.of(installment(1), installment(2), installment(3));
+
+        when(creditCardRepository.findByIdAndUser_Id(8L, 1L)).thenReturn(Optional.of(card(8L, "0")));
+        when(amortizationService.buildSchedule(
+                org.mockito.ArgumentMatchers.eq(new BigDecimal("300000")),
+                org.mockito.ArgumentMatchers.eq(3),
+                org.mockito.ArgumentMatchers.eq(new BigDecimal("0.0250")),
+                org.mockito.ArgumentMatchers.eq(TODAY),
+                any(CreditCard.class)))
+                .thenReturn(new java.util.ArrayList<>(schedule));
+        when(creditCardRepository.incrementBalanceWithinLimit(8L, new BigDecimal("300000"))).thenReturn(1);
+        when(creditCardRepository.findById(8L)).thenReturn(Optional.of(card(8L, "300000")));
+        when(cardMovementMapper.toEntity(any(CardPurchaseRequest.class))).thenReturn(new CardMovement());
+        when(cardMovementRepository.save(any(CardMovement.class))).thenAnswer(invocation -> {
+            CardMovement saved = invocation.getArgument(0);
+            saved.setId(31L);
+            return saved;
+        });
+        when(installmentPlanRepository.save(any(InstallmentPlan.class))).thenAnswer(invocation -> {
+            InstallmentPlan saved = invocation.getArgument(0);
+            saved.setId(12L);
+            return saved;
+        });
+        when(expenseRepository.save(existing)).thenReturn(existing);
+        when(cardMovementMapper.toResponse(any(CardMovement.class))).thenReturn(
+                mappedResponse(31L, CardMovementType.INSTALLMENT_PURCHASE, "300000")
+        );
+
+        CardMovementResponse response = cardMovementService.registerPurchaseForExpense(1L, 8L, existing, 3);
+
+        ArgumentCaptor<CardMovement> movementCaptor = ArgumentCaptor.forClass(CardMovement.class);
+        verify(cardMovementRepository).save(movementCaptor.capture());
+        assertThat(movementCaptor.getValue().getType()).isEqualTo(CardMovementType.INSTALLMENT_PURCHASE);
+        verify(installmentPlanRepository).save(any(InstallmentPlan.class));
+        verify(expenseRepository, org.mockito.Mockito.times(1)).save(any(Expense.class));
+        assertThat(existing.getCardMovement().getId()).isEqualTo(31L);
+        assertThat(response.expenseId()).isEqualTo(91L);
+        assertThat(response.installmentPlanId()).isEqualTo(12L);
+    }
+
+    @Test
+    void registerPurchaseForExpenseOverTheLimitPersistsNothingAndLeavesTheExpenseUnlinked() {
+        buildService();
+        Expense existing = existingExpense(90L, "9000000", "Mercado");
+
+        when(creditCardRepository.findByIdAndUser_Id(8L, 1L)).thenReturn(Optional.of(card(8L, "0")));
+        when(creditCardRepository.incrementBalanceWithinLimit(8L, new BigDecimal("9000000"))).thenReturn(0);
+
+        assertThatThrownBy(() -> cardMovementService.registerPurchaseForExpense(1L, 8L, existing, null))
+                .isInstanceOf(CardPurchaseOverLimitException.class);
+
+        verify(cardMovementRepository, never()).save(any());
+        verify(expenseRepository, never()).save(any());
+        assertThat(existing.getCardMovement()).isNull();
+    }
+
+    @Test
+    void registerPurchaseForExpenseThrowsNotFoundWhenCardBelongsToAnotherUser() {
+        buildService();
+        Expense existing = existingExpense(90L, "1000", "x");
+
+        when(creditCardRepository.findByIdAndUser_Id(8L, 1L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> cardMovementService.registerPurchaseForExpense(1L, 8L, existing, null))
+                .isInstanceOf(CreditCardNotFoundException.class);
+
+        verify(creditCardRepository, never()).incrementBalanceWithinLimit(anyLong(), any());
+        verify(expenseRepository, never()).save(any());
+    }
+
+    private Expense existingExpense(Long id, String amount, String description) {
+        Expense expense = new Expense();
+        expense.setId(id);
+        expense.setAmount(new BigDecimal(amount));
+        expense.setDescription(description);
+        expense.setDate(TODAY);
+        expense.setPaymentMethod(PaymentMethodType.CREDIT_CARD);
+        return expense;
+    }
+
     private CardMovementResponse mappedResponse(Long id, CardMovementType type, String amount) {
         return new CardMovementResponse(
                 id, 8L, type, new BigDecimal(amount), TODAY, null, null, null, null, null

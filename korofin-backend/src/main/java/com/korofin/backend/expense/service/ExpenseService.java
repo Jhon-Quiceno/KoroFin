@@ -1,11 +1,14 @@
 package com.korofin.backend.expense.service;
 
+import com.korofin.backend.card.service.CardMovementService;
+import com.korofin.backend.debt.service.DebtPaymentService;
 import com.korofin.backend.expense.dto.ExpenseRequest;
 import com.korofin.backend.expense.dto.ExpenseResponse;
 import com.korofin.backend.expense.entity.Category;
 import com.korofin.backend.expense.entity.Expense;
 import com.korofin.backend.expense.entity.PaymentMethodType;
 import com.korofin.backend.expense.event.ExpenseCreatedEvent;
+import com.korofin.backend.expense.exception.LinkedExpenseModificationException;
 import com.korofin.backend.common.exception.ResourceNotFoundException;
 import com.korofin.backend.expense.mapper.ExpenseMapper;
 import com.korofin.backend.expense.repository.CategoryRepository;
@@ -42,19 +45,25 @@ public class ExpenseService {
     private final UserRepository userRepository;
     private final ExpenseMapper expenseMapper;
     private final ApplicationEventPublisher eventPublisher;
+    private final CardMovementService cardMovementService;
+    private final DebtPaymentService debtPaymentService;
 
     public ExpenseService(
             ExpenseRepository expenseRepository,
             CategoryRepository categoryRepository,
             UserRepository userRepository,
             ExpenseMapper expenseMapper,
-            ApplicationEventPublisher eventPublisher
+            ApplicationEventPublisher eventPublisher,
+            CardMovementService cardMovementService,
+            DebtPaymentService debtPaymentService
     ) {
         this.expenseRepository = expenseRepository;
         this.categoryRepository = categoryRepository;
         this.userRepository = userRepository;
         this.expenseMapper = expenseMapper;
         this.eventPublisher = eventPublisher;
+        this.cardMovementService = cardMovementService;
+        this.debtPaymentService = debtPaymentService;
     }
 
     @Transactional(readOnly = true)
@@ -93,11 +102,23 @@ public class ExpenseService {
      */
     @Transactional
     public ExpenseResponse createExpense(Long userId, ExpenseRequest request) {
+        validateLinks(request);
+
         Expense expense = expenseMapper.toEntity(request);
         expense.setUser(userRepository.getReferenceById(userId));
         expense.setCategory(resolveOwnedCategory(request.categoryId(), userId));
 
         Expense savedExpense = expenseRepository.save(expense);
+
+        // Un solo gasto: el asiento de tarjeta/deuda se enlaza a ESTE gasto dentro de la misma
+        // transacción. Si el cupo o el saldo no alcanzan, la excepción revierte también el gasto.
+        if (request.cardId() != null) {
+            cardMovementService.registerPurchaseForExpense(
+                    userId, request.cardId(), savedExpense, request.installmentCount());
+        } else if (request.debtId() != null) {
+            debtPaymentService.createPaymentForExpense(userId, request.debtId(), savedExpense);
+        }
+
         eventPublisher.publishEvent(new ExpenseCreatedEvent(userId, savedExpense.getId()));
         return expenseMapper.toResponse(savedExpense);
     }
@@ -106,6 +127,12 @@ public class ExpenseService {
     public ExpenseResponse updateExpense(Long expenseId, ExpenseRequest request) {
         Long userId = SecurityUtils.getCurrentUserId();
         Expense expense = findOwnedExpense(expenseId, userId);
+
+        // cardId/debtId/installmentCount del request se ignoran a propósito: los vínculos se
+        // fijan al crear el gasto y no se editan.
+        if (isLinked(expense) && changesLockedFields(expense, request)) {
+            throw new LinkedExpenseModificationException();
+        }
 
         expenseMapper.updateEntityFromRequest(request, expense);
         expense.setCategory(resolveOwnedCategory(request.categoryId(), userId));
@@ -118,7 +145,46 @@ public class ExpenseService {
     public void deleteExpense(Long expenseId) {
         Long userId = SecurityUtils.getCurrentUserId();
         Expense expense = findOwnedExpense(expenseId, userId);
+        if (isLinked(expense)) {
+            throw new LinkedExpenseModificationException();
+        }
         expenseRepository.delete(expense);
+    }
+
+    private boolean isLinked(Expense expense) {
+        return expense.getDebtPayment() != null || expense.getCardMovement() != null;
+    }
+
+    /** Monto, fecha y medio de pago están bloqueados en un gasto enlazado; el resto es editable. */
+    private boolean changesLockedFields(Expense expense, ExpenseRequest request) {
+        // compareTo y no equals: 1000 y 1000.00 son el mismo monto.
+        return expense.getAmount().compareTo(request.amount()) != 0
+                || !expense.getDate().equals(request.date())
+                || expense.getPaymentMethod() != request.paymentMethod();
+    }
+
+    /** Reglas del contrato de vínculos; se validan antes de persistir nada. */
+    private void validateLinks(ExpenseRequest request) {
+        boolean hasCard = request.cardId() != null;
+        boolean hasDebt = request.debtId() != null;
+
+        if (hasCard && hasDebt) {
+            throw new IllegalArgumentException("No se puede asociar un gasto a una tarjeta y a una deuda a la vez");
+        }
+        if (hasCard && request.paymentMethod() != PaymentMethodType.CREDIT_CARD) {
+            throw new IllegalArgumentException("Un gasto asociado a una tarjeta debe pagarse con tarjeta de crédito");
+        }
+        if (hasDebt && request.paymentMethod() == PaymentMethodType.CREDIT_CARD) {
+            throw new IllegalArgumentException("Un abono a una deuda no puede pagarse con tarjeta de crédito");
+        }
+        if (request.installmentCount() != null) {
+            if (!hasCard) {
+                throw new IllegalArgumentException("Las cuotas solo aplican a un gasto asociado a una tarjeta");
+            }
+            if (request.installmentCount() < 2) {
+                throw new IllegalArgumentException("El número de cuotas debe ser al menos 2");
+            }
+        }
     }
 
     private Expense findOwnedExpense(Long expenseId, Long userId) {

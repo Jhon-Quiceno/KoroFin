@@ -211,6 +211,87 @@ class DebtPaymentServiceTest {
         return debt;
     }
 
+    /**
+     * Regla central de la fase 1: un abono que llega desde un gasto ya creado se enlaza a ESE gasto;
+     * no se crea un segundo {@code Expense}. La nota del abono es la descripcion del gasto.
+     */
+    @Test
+    void createPaymentForExpenseLinksTheExistingExpenseAndDoesNotCreateASecondOne() {
+        buildService();
+        Expense existing = existingExpense(70L, "200000", "Cuota del prestamo");
+        Debt debt = buildDebt(3L, "Préstamo", "1000000", "1000000");
+
+        when(debtRepository.findByIdAndUser_Id(3L, 1L)).thenReturn(Optional.of(debt));
+        when(debtRepository.decrementRemainingAmount(3L, new BigDecimal("200000"))).thenReturn(1);
+        when(debtRepository.findById(3L)).thenReturn(Optional.of(buildDebt(3L, "Préstamo", "1000000", "800000")));
+        when(debtPaymentMapper.toEntity(any(DebtPaymentRequest.class))).thenReturn(new DebtPayment());
+        when(debtPaymentRepository.save(any(DebtPayment.class))).thenAnswer(invocation -> {
+            DebtPayment saved = invocation.getArgument(0);
+            saved.setId(40L);
+            return saved;
+        });
+        when(expenseRepository.save(existing)).thenReturn(existing);
+        when(debtPaymentMapper.toResponse(any(DebtPayment.class))).thenReturn(
+                new DebtPaymentResponse(40L, 3L, new BigDecimal("200000"), TODAY, "Cuota del prestamo", null, null)
+        );
+
+        DebtPaymentResponse response = debtPaymentService.createPaymentForExpense(1L, 3L, existing);
+
+        verify(debtRepository).decrementRemainingAmount(3L, new BigDecimal("200000"));
+        verify(expenseRepository).save(existing);
+        verify(expenseRepository, org.mockito.Mockito.times(1)).save(any(Expense.class));
+        verify(userRepository, never()).getReferenceById(any());
+        assertThat(existing.getDebtPayment().getId()).isEqualTo(40L);
+        assertThat(existing.getDescription()).isEqualTo("Cuota del prestamo");
+
+        ArgumentCaptor<DebtPaymentRequest> requestCaptor = ArgumentCaptor.forClass(DebtPaymentRequest.class);
+        verify(debtPaymentMapper).toEntity(requestCaptor.capture());
+        assertThat(requestCaptor.getValue().amount()).isEqualByComparingTo("200000");
+        assertThat(requestCaptor.getValue().paymentDate()).isEqualTo(TODAY);
+        assertThat(requestCaptor.getValue().note()).isEqualTo("Cuota del prestamo");
+        assertThat(response.expenseId()).isEqualTo(70L);
+    }
+
+    @Test
+    void createPaymentForExpenseExceedingTheBalancePersistsNothingAndLeavesTheExpenseUnlinked() {
+        buildService();
+        Expense existing = existingExpense(70L, "2000000", "Cuota");
+        Debt debt = buildDebt(3L, "Préstamo", "1000000", "1000000");
+
+        when(debtRepository.findByIdAndUser_Id(3L, 1L)).thenReturn(Optional.of(debt));
+
+        assertThatThrownBy(() -> debtPaymentService.createPaymentForExpense(1L, 3L, existing))
+                .isInstanceOf(DebtPaymentExceedsBalanceException.class);
+
+        verify(debtRepository, never()).decrementRemainingAmount(any(), any());
+        verify(debtPaymentRepository, never()).save(any());
+        verify(expenseRepository, never()).save(any());
+        assertThat(existing.getDebtPayment()).isNull();
+    }
+
+    @Test
+    void createPaymentForExpenseThrowsNotFoundWhenTheDebtBelongsToAnotherUser() {
+        buildService();
+        Expense existing = existingExpense(70L, "1000", "x");
+
+        when(debtRepository.findByIdAndUser_Id(3L, 1L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> debtPaymentService.createPaymentForExpense(1L, 3L, existing))
+                .isInstanceOf(DebtNotFoundException.class);
+
+        verify(expenseRepository, never()).save(any());
+    }
+
+    private Expense existingExpense(Long id, String amount, String description) {
+        Expense expense = new Expense();
+        expense.setId(id);
+        expense.setAmount(new BigDecimal(amount));
+        expense.setDescription(description);
+        expense.setDate(TODAY);
+        expense.setPaymentMethod(PaymentMethodType.TRANSFER);
+        return expense;
+    }
+
     private void setAuthenticatedUser(Long userId) {
         SecurityContextHolder.getContext().setAuthentication(
                 new UsernamePasswordAuthenticationToken(userId, null)

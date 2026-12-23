@@ -110,7 +110,34 @@ public class CardMovementService {
 
     @Transactional
     public CardMovementResponse registerPurchase(Long cardId, CardPurchaseRequest request) {
-        Long userId = SecurityUtils.getCurrentUserId();
+        return registerPurchase(SecurityUtils.getCurrentUserId(), cardId, request, null);
+    }
+
+    /**
+     * Registra la compra de tarjeta de un gasto que YA existe (creado por
+     * {@code POST /api/expenses} con {@code cardId}): enlaza el movimiento a ese mismo gasto en vez
+     * de crear uno derivado, de modo que el dinero se contabilice una sola vez. Reutiliza todo el
+     * cuerpo de {@link #registerPurchase(Long, CardPurchaseRequest)} (cupo atómico, plan de
+     * cuotas, propiedad por usuario).
+     *
+     * <p>Recibe {@code userId} explícito porque el llamador ({@code ExpenseService}) ya lo
+     * resolvió; debe invocarse dentro de la misma transacción que guardó el gasto, para que un
+     * rechazo (cupo, cuotas) revierta también el gasto y no quede ninguno huérfano.
+     */
+    @Transactional
+    public CardMovementResponse registerPurchaseForExpense(
+            Long userId, Long cardId, Expense expense, Integer installmentCount) {
+        CardPurchaseRequest request = new CardPurchaseRequest(
+                expense.getAmount(), expense.getDate(), expense.getDescription(), installmentCount);
+        return registerPurchase(userId, cardId, request, expense);
+    }
+
+    /**
+     * Cuerpo compartido. Con {@code existingExpense == null} crea el gasto derivado
+     * ("Compra con tarjeta: ..."); con uno dado, lo enlaza al movimiento y no crea ninguno.
+     */
+    private CardMovementResponse registerPurchase(
+            Long userId, Long cardId, CardPurchaseRequest request, Expense existingExpense) {
         CreditCard card = findOwnedCard(cardId, userId);
 
         boolean isInstallmentPurchase = request.installmentCount() != null && request.installmentCount() >= 2;
@@ -156,13 +183,18 @@ public class CardMovementService {
             installmentPlanId = savedPlan.getId();
         }
 
-        Expense expense = new Expense();
-        expense.setUser(userRepository.getReferenceById(userId));
-        expense.setDescription("Compra con tarjeta: " + cardAfter.getName());
-        expense.setAmount(request.amount());
-        expense.setDate(purchaseDate);
-        expense.setPaymentMethod(PaymentMethodType.CREDIT_CARD);
-        expense.setCategory(null);
+        Expense expense;
+        if (existingExpense != null) {
+            expense = existingExpense;
+        } else {
+            expense = new Expense();
+            expense.setUser(userRepository.getReferenceById(userId));
+            expense.setDescription("Compra con tarjeta: " + cardAfter.getName());
+            expense.setAmount(request.amount());
+            expense.setDate(purchaseDate);
+            expense.setPaymentMethod(PaymentMethodType.CREDIT_CARD);
+            expense.setCategory(null);
+        }
         expense.setCardMovement(savedMovement);
         Expense savedExpense = expenseRepository.save(expense);
 

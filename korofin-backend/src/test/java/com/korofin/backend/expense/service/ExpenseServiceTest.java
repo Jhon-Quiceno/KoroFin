@@ -1,5 +1,13 @@
 package com.korofin.backend.expense.service;
 
+import com.korofin.backend.card.dto.CardMovementResponse;
+import com.korofin.backend.card.entity.CardMovement;
+import com.korofin.backend.card.exception.CardPurchaseOverLimitException;
+import com.korofin.backend.card.service.CardMovementService;
+import com.korofin.backend.debt.dto.DebtPaymentResponse;
+import com.korofin.backend.debt.entity.DebtPayment;
+import com.korofin.backend.debt.service.DebtPaymentService;
+import com.korofin.backend.expense.exception.LinkedExpenseModificationException;
 import com.korofin.backend.expense.dto.ExpenseRequest;
 import com.korofin.backend.expense.dto.ExpenseResponse;
 import com.korofin.backend.expense.entity.Category;
@@ -34,7 +42,13 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -56,6 +70,12 @@ class ExpenseServiceTest {
 
     @Mock
     private ApplicationEventPublisher eventPublisher;
+
+    @Mock
+    private CardMovementService cardMovementService;
+
+    @Mock
+    private DebtPaymentService debtPaymentService;
 
     @InjectMocks
     private ExpenseService expenseService;
@@ -264,6 +284,299 @@ class ExpenseServiceTest {
 
         Assertions.assertEquals(77L, response.id());
         Assertions.assertEquals(9L, mappedExpense.getUser().getId());
+    }
+
+    // --- Fase 1: vinculo gasto <-> tarjeta/deuda -------------------------------------------
+
+    @Test
+    void createExpenseWithCardIdLinksThePurchaseToTheSameExpenseAndPublishesOneEvent() {
+        ExpenseRequest request = cardRequest(8L, 3, PaymentMethodType.CREDIT_CARD);
+        Expense mapped = new Expense();
+        Expense saved = new Expense();
+        saved.setId(50L);
+        ExpenseResponse mappedResponse = new ExpenseResponse(
+                50L, BigDecimal.valueOf(300000), "TV", LocalDate.now(), PaymentMethodType.CREDIT_CARD,
+                null, null, null, 31L);
+
+        when(expenseMapper.toEntity(request)).thenReturn(mapped);
+        when(userRepository.getReferenceById(1L)).thenReturn(buildUser(1L));
+        when(expenseRepository.save(mapped)).thenReturn(saved);
+        when(cardMovementService.registerPurchaseForExpense(1L, 8L, saved, 3))
+                .thenReturn(org.mockito.Mockito.mock(CardMovementResponse.class));
+        when(expenseMapper.toResponse(saved)).thenReturn(mappedResponse);
+
+        ExpenseResponse response = expenseService.createExpense(1L, request);
+
+        verify(cardMovementService).registerPurchaseForExpense(1L, 8L, saved, 3);
+        verifyNoInteractions(debtPaymentService);
+        // Un solo gasto: el servicio de tarjeta enlaza el existente, ExpenseService no guarda otro.
+        verify(expenseRepository, times(1)).save(any(Expense.class));
+        ArgumentCaptor<ExpenseCreatedEvent> eventCaptor = ArgumentCaptor.forClass(ExpenseCreatedEvent.class);
+        verify(eventPublisher, times(1)).publishEvent(eventCaptor.capture());
+        assertThat(eventCaptor.getValue().expenseId()).isEqualTo(50L);
+        assertThat(response.cardMovementId()).isEqualTo(31L);
+    }
+
+    @Test
+    void createExpenseWithDebtIdLinksThePaymentToTheSameExpenseAndPublishesOneEvent() {
+        ExpenseRequest request = debtRequest(3L, PaymentMethodType.TRANSFER);
+        Expense mapped = new Expense();
+        Expense saved = new Expense();
+        saved.setId(51L);
+
+        when(expenseMapper.toEntity(request)).thenReturn(mapped);
+        when(userRepository.getReferenceById(1L)).thenReturn(buildUser(1L));
+        when(expenseRepository.save(mapped)).thenReturn(saved);
+        when(debtPaymentService.createPaymentForExpense(1L, 3L, saved))
+                .thenReturn(org.mockito.Mockito.mock(DebtPaymentResponse.class));
+        when(expenseMapper.toResponse(saved)).thenReturn(new ExpenseResponse(
+                51L, BigDecimal.valueOf(200000), "Cuota", LocalDate.now(), PaymentMethodType.TRANSFER,
+                null, null, 40L, null));
+
+        ExpenseResponse response = expenseService.createExpense(1L, request);
+
+        verify(debtPaymentService).createPaymentForExpense(1L, 3L, saved);
+        verifyNoInteractions(cardMovementService);
+        verify(expenseRepository, times(1)).save(any(Expense.class));
+        verify(eventPublisher, times(1)).publishEvent(any(ExpenseCreatedEvent.class));
+        assertThat(response.debtPaymentId()).isEqualTo(40L);
+    }
+
+    @Test
+    void createExpenseRejectedByTheCardServiceDoesNotPublishTheEvent() {
+        ExpenseRequest request = cardRequest(8L, null, PaymentMethodType.CREDIT_CARD);
+        Expense mapped = new Expense();
+        Expense saved = new Expense();
+        saved.setId(50L);
+
+        when(expenseMapper.toEntity(request)).thenReturn(mapped);
+        when(userRepository.getReferenceById(1L)).thenReturn(buildUser(1L));
+        when(expenseRepository.save(mapped)).thenReturn(saved);
+        when(cardMovementService.registerPurchaseForExpense(1L, 8L, saved, null))
+                .thenThrow(new CardPurchaseOverLimitException());
+
+        assertThatThrownBy(() -> expenseService.createExpense(1L, request))
+                .isInstanceOf(CardPurchaseOverLimitException.class);
+
+        verify(eventPublisher, never()).publishEvent(any(Object.class));
+    }
+
+    @Test
+    void createExpenseWithCardIdAndDebtIdIsRejectedBeforeSavingAnything() {
+        ExpenseRequest request = new ExpenseRequest(
+                BigDecimal.TEN, "x", LocalDate.now(), PaymentMethodType.CREDIT_CARD, null, 8L, null, 3L);
+
+        assertThatThrownBy(() -> expenseService.createExpense(1L, request))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("No se puede asociar un gasto a una tarjeta y a una deuda a la vez");
+
+        assertNothingPersisted();
+    }
+
+    @Test
+    void createExpenseWithCardIdRequiresCreditCardPaymentMethod() {
+        ExpenseRequest request = cardRequest(8L, null, PaymentMethodType.CASH);
+
+        assertThatThrownBy(() -> expenseService.createExpense(1L, request))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Un gasto asociado a una tarjeta debe pagarse con tarjeta de crédito");
+
+        assertNothingPersisted();
+    }
+
+    @Test
+    void createExpenseWithDebtIdDoesNotAllowCreditCardPaymentMethod() {
+        ExpenseRequest request = debtRequest(3L, PaymentMethodType.CREDIT_CARD);
+
+        assertThatThrownBy(() -> expenseService.createExpense(1L, request))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Un abono a una deuda no puede pagarse con tarjeta de crédito");
+
+        assertNothingPersisted();
+    }
+
+    @Test
+    void createExpenseWithInstallmentsButWithoutCardIdIsRejected() {
+        ExpenseRequest request = new ExpenseRequest(
+                BigDecimal.TEN, "x", LocalDate.now(), PaymentMethodType.CREDIT_CARD, null, null, 3, null);
+
+        assertThatThrownBy(() -> expenseService.createExpense(1L, request))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Las cuotas solo aplican a un gasto asociado a una tarjeta");
+
+        assertNothingPersisted();
+    }
+
+    @Test
+    void createExpenseWithFewerThanTwoInstallmentsIsRejected() {
+        ExpenseRequest request = cardRequest(8L, 1, PaymentMethodType.CREDIT_CARD);
+
+        assertThatThrownBy(() -> expenseService.createExpense(1L, request))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("El número de cuotas debe ser al menos 2");
+
+        assertNothingPersisted();
+    }
+
+    /** Compatibilidad con datos existentes: CREDIT_CARD sin cardId sigue siendo un gasto manual. */
+    @Test
+    void createExpenseWithCreditCardMethodButNoCardIdIsAnOrdinaryExpense() {
+        ExpenseRequest request = new ExpenseRequest(
+                BigDecimal.TEN, "x", LocalDate.now(), PaymentMethodType.CREDIT_CARD, null);
+        Expense mapped = new Expense();
+        Expense saved = new Expense();
+        saved.setId(60L);
+
+        when(expenseMapper.toEntity(request)).thenReturn(mapped);
+        when(userRepository.getReferenceById(1L)).thenReturn(buildUser(1L));
+        when(expenseRepository.save(mapped)).thenReturn(saved);
+        when(expenseMapper.toResponse(saved)).thenReturn(new ExpenseResponse(
+                60L, BigDecimal.TEN, "x", LocalDate.now(), PaymentMethodType.CREDIT_CARD, null, null, null, null));
+
+        ExpenseResponse response = expenseService.createExpense(1L, request);
+
+        assertThat(response.id()).isEqualTo(60L);
+        verifyNoInteractions(cardMovementService, debtPaymentService);
+        verify(eventPublisher, times(1)).publishEvent(any(ExpenseCreatedEvent.class));
+    }
+
+    @Test
+    void updateLinkedExpenseRejectsAmountChange() {
+        setAuthenticatedUser(1L);
+        Expense linked = linkedByCardExpense();
+        when(expenseRepository.findByIdAndUser_Id(5L, 1L)).thenReturn(Optional.of(linked));
+        ExpenseRequest request = updateRequest("99999", linked.getDate(), PaymentMethodType.CREDIT_CARD);
+
+        assertThatThrownBy(() -> expenseService.updateExpense(5L, request))
+                .isInstanceOf(LinkedExpenseModificationException.class);
+
+        verify(expenseMapper, never()).updateEntityFromRequest(any(), any());
+        verify(expenseRepository, never()).save(any());
+    }
+
+    @Test
+    void updateLinkedExpenseRejectsDateChange() {
+        setAuthenticatedUser(1L);
+        Expense linked = linkedByDebtExpense();
+        when(expenseRepository.findByIdAndUser_Id(5L, 1L)).thenReturn(Optional.of(linked));
+        ExpenseRequest request = updateRequest("1000", linked.getDate().minusDays(1), PaymentMethodType.TRANSFER);
+
+        assertThatThrownBy(() -> expenseService.updateExpense(5L, request))
+                .isInstanceOf(LinkedExpenseModificationException.class);
+
+        verify(expenseRepository, never()).save(any());
+    }
+
+    @Test
+    void updateLinkedExpenseRejectsPaymentMethodChange() {
+        setAuthenticatedUser(1L);
+        Expense linked = linkedByDebtExpense();
+        when(expenseRepository.findByIdAndUser_Id(5L, 1L)).thenReturn(Optional.of(linked));
+        ExpenseRequest request = updateRequest("1000", linked.getDate(), PaymentMethodType.CASH);
+
+        assertThatThrownBy(() -> expenseService.updateExpense(5L, request))
+                .isInstanceOf(LinkedExpenseModificationException.class);
+
+        verify(expenseRepository, never()).save(any());
+    }
+
+    /**
+     * Descripcion y categoria siguen editables en un gasto enlazado; un monto igual con distinta
+     * escala ("1000.00" vs "1000") no cuenta como cambio. cardId/debtId del PUT se ignoran.
+     */
+    @Test
+    void updateLinkedExpenseAllowsDescriptionAndCategoryAndIgnoresLinkFields() {
+        setAuthenticatedUser(1L);
+        Expense linked = linkedByCardExpense();
+        Category category = new Category();
+        category.setId(4L);
+        ExpenseRequest request = new ExpenseRequest(
+                new BigDecimal("1000.00"), "Nueva descripcion", linked.getDate(),
+                PaymentMethodType.CREDIT_CARD, 4L, 99L, 6, null);
+
+        when(expenseRepository.findByIdAndUser_Id(5L, 1L)).thenReturn(Optional.of(linked));
+        when(categoryRepository.findByIdAndUser_Id(4L, 1L)).thenReturn(Optional.of(category));
+        when(expenseRepository.save(linked)).thenReturn(linked);
+        when(expenseMapper.toResponse(linked)).thenReturn(new ExpenseResponse(
+                5L, new BigDecimal("1000"), "Nueva descripcion", linked.getDate(),
+                PaymentMethodType.CREDIT_CARD, 4L, null, null, 30L));
+
+        ExpenseResponse response = expenseService.updateExpense(5L, request);
+
+        verify(expenseMapper).updateEntityFromRequest(request, linked);
+        verify(expenseRepository).save(linked);
+        assertThat(linked.getCategory()).isSameAs(category);
+        assertThat(response.cardMovementId()).isEqualTo(30L);
+        verifyNoInteractions(cardMovementService, debtPaymentService);
+    }
+
+    @Test
+    void deleteLinkedExpenseIsRejected() {
+        setAuthenticatedUser(1L);
+        Expense linked = linkedByDebtExpense();
+        when(expenseRepository.findByIdAndUser_Id(5L, 1L)).thenReturn(Optional.of(linked));
+
+        assertThatThrownBy(() -> expenseService.deleteExpense(5L))
+                .isInstanceOf(LinkedExpenseModificationException.class);
+
+        verify(expenseRepository, never()).delete(any(Expense.class));
+    }
+
+    @Test
+    void deleteUnlinkedExpenseStillWorks() {
+        setAuthenticatedUser(1L);
+        Expense manual = new Expense();
+        manual.setId(5L);
+        when(expenseRepository.findByIdAndUser_Id(5L, 1L)).thenReturn(Optional.of(manual));
+
+        expenseService.deleteExpense(5L);
+
+        verify(expenseRepository).delete(manual);
+    }
+
+    private void assertNothingPersisted() {
+        verify(expenseRepository, never()).save(any(Expense.class));
+        verify(eventPublisher, never()).publishEvent(any(Object.class));
+        verifyNoInteractions(cardMovementService, debtPaymentService);
+    }
+
+    private ExpenseRequest cardRequest(Long cardId, Integer installments, PaymentMethodType method) {
+        return new ExpenseRequest(
+                BigDecimal.valueOf(300000), "TV", LocalDate.now(), method, null, cardId, installments, null);
+    }
+
+    private ExpenseRequest debtRequest(Long debtId, PaymentMethodType method) {
+        return new ExpenseRequest(
+                BigDecimal.valueOf(200000), "Cuota", LocalDate.now(), method, null, null, null, debtId);
+    }
+
+    private ExpenseRequest updateRequest(String amount, LocalDate date, PaymentMethodType method) {
+        return new ExpenseRequest(new BigDecimal(amount), "x", date, method, null);
+    }
+
+    private Expense linkedByCardExpense() {
+        Expense expense = baseLinkedExpense(PaymentMethodType.CREDIT_CARD);
+        CardMovement movement = new CardMovement();
+        movement.setId(30L);
+        expense.setCardMovement(movement);
+        return expense;
+    }
+
+    private Expense linkedByDebtExpense() {
+        Expense expense = baseLinkedExpense(PaymentMethodType.TRANSFER);
+        DebtPayment payment = new DebtPayment();
+        payment.setId(40L);
+        expense.setDebtPayment(payment);
+        return expense;
+    }
+
+    private Expense baseLinkedExpense(PaymentMethodType method) {
+        Expense expense = new Expense();
+        expense.setId(5L);
+        expense.setAmount(new BigDecimal("1000"));
+        expense.setDate(LocalDate.of(2026, 6, 1));
+        expense.setPaymentMethod(method);
+        return expense;
     }
 
     private void setAuthenticatedUser(Long userId) {
