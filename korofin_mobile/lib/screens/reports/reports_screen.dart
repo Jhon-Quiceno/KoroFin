@@ -78,6 +78,12 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text(e.message)));
       }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text('No se pudo generar el archivo. Intenta de nuevo.')));
+      }
+      rethrow; // que también llegue al reporte de fallos
     } finally {
       if (mounted) setState(() => _exporting = false);
     }

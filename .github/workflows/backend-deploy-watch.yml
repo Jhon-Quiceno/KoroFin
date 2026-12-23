@@ -26,6 +26,8 @@ permissions: {}
 jobs:
   watch:
     name: esperar la version nueva en Render
+    # Render publica solo main: a mano desde otra rama nunca coincidiría.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:

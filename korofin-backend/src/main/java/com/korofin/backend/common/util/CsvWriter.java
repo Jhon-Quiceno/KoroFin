@@ -10,7 +10,7 @@ import java.util.stream.Collectors;
  * <ul>
  *   <li>Escapado RFC4180: comillas dobladas cuando el valor tiene coma, comilla o salto de línea.</li>
  *   <li><b>Neutralización de CSV injection (CWE-1236):</b> a un campo que empieza con {@code =},
- *       {@code +}, {@code -} o {@code @} se le antepone una comilla simple, para que Excel/Sheets no lo
+ *       {@code +}, {@code -}, {@code @}, tabulador o retorno se le antepone una comilla simple, para que Excel/Sheets no lo
  *       ejecute como fórmula. Por eso las cifras deben escribirse sin signo.</li>
  * </ul>
  */
@@ -36,6 +36,6 @@ public final class CsvWriter {
     }
 
     private static String neutralizeFormula(String value) {
-        return !value.isEmpty() && "=+-@".indexOf(value.charAt(0)) >= 0 ? "'" + value : value;
+        return !value.isEmpty() && "=+-@\t\r".indexOf(value.charAt(0)) >= 0 ? "'" + value : value;
     }
 }
