@@ -202,6 +202,59 @@ Map<String, dynamic> insight() => <String, dynamic>{
 
 // --- Deudas -----------------------------------------------------------------
 
+List<Map<String, dynamic>> accounts() => <Map<String, dynamic>>[
+      {
+        'id': 1,
+        'name': 'Cuenta de nómina',
+        'type': 'BANK',
+        'bank': 'Bancolombia',
+        'lastFour': '4821',
+        'currentBalance': 2350000,
+        'archived': false,
+      },
+      {
+        'id': 2,
+        'name': 'Viaje a San Andrés',
+        'type': 'SAVINGS',
+        'bank': 'Nu',
+        'currentBalance': 1200000,
+        'targetAmount': 3000000,
+        'targetDate': _date(_ahead(180)),
+        'archived': false,
+      },
+      {
+        'id': 3,
+        'name': 'Billetera',
+        'type': 'CASH',
+        'currentBalance': 85000,
+        'archived': false,
+      },
+    ];
+
+List<Map<String, dynamic>> accountMovements() => <Map<String, dynamic>>[
+      {
+        'id': 3,
+        'type': 'TRANSFER_IN',
+        'amount': 300000,
+        'date': _date(_ago(2)),
+        'description': 'Ahorro de la quincena',
+      },
+      {
+        'id': 2,
+        'type': 'WITHDRAWAL',
+        'amount': 100000,
+        'date': _date(_ago(6)),
+        'description': 'Reserva del hotel',
+      },
+      {
+        'id': 1,
+        'type': 'ADJUSTMENT_IN',
+        'amount': 1000000,
+        'date': _date(_ago(20)),
+        'description': 'Saldo inicial',
+      },
+    ];
+
 List<Map<String, dynamic>> debts() => <Map<String, dynamic>>[
       {
         'id': 1,

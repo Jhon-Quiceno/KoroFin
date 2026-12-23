@@ -6,14 +6,17 @@ import '../../core/network/api_exception.dart';
 import '../../data/category_visuals.dart';
 import '../../core/format/amount_input_formatter.dart';
 import '../../data/formatters.dart';
+import '../../models/account.dart';
 import '../../models/ai.dart';
 import '../../models/category.dart';
 import '../../models/movement.dart';
+import '../../state/accounts/accounts_controller.dart';
 import '../../state/ai/ai_controller.dart';
 import '../../theme/app_spacing.dart';
 import '../../theme/app_text_styles.dart';
 import '../../theme/app_theme.dart';
 import '../categories/category_picker_sheet.dart';
+import 'account_link_field.dart';
 import 'expense_link_fields.dart';
 
 /// Resultado del formulario: el tipo final (puede haber cambiado con el toggle
@@ -54,8 +57,8 @@ class _TransactionFormSheet extends ConsumerStatefulWidget {
   final Movement? initial;
   final bool allowTypeToggle;
 
-  /// `false` al editar un gasto existente: el enlace con tarjeta/deuda solo se
-  /// define al crearlo.
+  /// `false` al editar un movimiento existente: el enlace con tarjeta, deuda o
+  /// cuenta solo se define al crearlo.
   final bool allowLinks;
 
   @override
@@ -81,6 +84,7 @@ class _TransactionFormSheetState extends ConsumerState<_TransactionFormSheet> {
 
   int? _cardId;
   int? _debtId;
+  int? _accountId;
   final TextEditingController _installments = TextEditingController();
 
   int? _categoryId;
@@ -91,11 +95,15 @@ class _TransactionFormSheetState extends ConsumerState<_TransactionFormSheet> {
 
   bool get _isExpense => _type == MovementType.expense;
 
-  /// Gasto ya enlazado a una deuda/tarjeta: el backend no deja cambiar monto,
+  /// Movimiento ya enlazado a un libro: el backend no deja cambiar monto,
   /// fecha ni medio de pago (solo descripción y categoría).
   bool get _locked => widget.initial?.isLinked ?? false;
   bool get _isCredit => _paymentMethod == PaymentMethod.creditCard;
   bool get _showLinks => _isExpense && widget.allowLinks && !_locked;
+
+  /// Un gasto a crédito no sale de una cuenta; el resto, y todo ingreso, puede.
+  bool get _showAccount =>
+      widget.allowLinks && !_locked && !(_isExpense && _isCredit);
 
   Future<void> _suggestCategory() async {
     final String description = _description.text.trim();
@@ -167,9 +175,10 @@ class _TransactionFormSheetState extends ConsumerState<_TransactionFormSheet> {
     if (method == null) return;
     setState(() {
       _paymentMethod = method;
-      // Crédito y deuda son excluyentes: lo que no aplica se limpia.
+      // Crédito excluye deuda y cuenta: lo que no aplica se limpia.
       if (method == PaymentMethod.creditCard) {
         _debtId = null;
+        _accountId = null;
       } else {
         _cardId = null;
         _installments.clear();
@@ -218,6 +227,19 @@ class _TransactionFormSheetState extends ConsumerState<_TransactionFormSheet> {
         debtId = _debtId;
       }
     }
+    final int? accountId = _showAccount ? _accountId : null;
+    if (_isExpense && accountId != null) {
+      // El formulario se cierra antes de llamar al backend: avisar acá evita
+      // perder lo escrito por un rechazo de saldo insuficiente.
+      final Iterable<Account> selected =
+          (ref.read(accountsProvider).valueOrNull ?? const <Account>[])
+              .where((Account a) => a.id == accountId);
+      if (selected.isNotEmpty && amount > selected.first.currentBalance) {
+        setState(() => _error = 'Saldo insuficiente: ${selected.first.name} '
+            'tiene ${AppFormatters.currency(selected.first.currentBalance)}.');
+        return;
+      }
+    }
     final MovementDraft draft = MovementDraft(
       amount: amount,
       date: _locked ? initial!.date : _date,
@@ -231,6 +253,7 @@ class _TransactionFormSheetState extends ConsumerState<_TransactionFormSheet> {
       cardId: cardId,
       installmentCount: installmentCount,
       debtId: debtId,
+      accountId: accountId,
     );
     // Breve confirmación visual (check animado) antes de cerrar el sheet.
     setState(() => _confirming = true);
@@ -380,16 +403,33 @@ class _TransactionFormSheetState extends ConsumerState<_TransactionFormSheet> {
                     debtId: _debtId,
                     installments: _installments,
                     onCardChanged: (id) => setState(() => _cardId = id),
-                    onDebtChanged: (id) => setState(() => _debtId = id),
+                    onDebtChanged: (id) => setState(() {
+                      _debtId = id;
+                      // Un gasto se enlaza a una deuda o a una cuenta, no a
+                      // ambas.
+                      if (id != null) _accountId = null;
+                    }),
                   ),
-                if (_locked) ...[
-                  const SizedBox(height: AppSpacing.md),
-                  Text(
-                    'Está ligado a una deuda/tarjeta; para corregirlo hazlo '
-                    'desde su detalle',
-                    style: AppTextStyles.bodyMedium(koro.mutedForeground),
-                  ),
-                ],
+              ],
+              if (_showAccount)
+                AccountLinkField(
+                  label: _isExpense ? 'Desde la cuenta' : 'A la cuenta',
+                  accountId: _accountId,
+                  onChanged: (id) => setState(() {
+                    _accountId = id;
+                    if (id != null) _debtId = null;
+                  }),
+                ),
+              if (_locked) ...[
+                const SizedBox(height: AppSpacing.md),
+                Text(
+                  widget.initial!.isLinkedToAccount
+                      ? 'Está ligado a una cuenta; para corregir su saldo '
+                          'registra un ajuste desde el detalle de la cuenta'
+                      : 'Está ligado a una deuda/tarjeta; para corregirlo '
+                          'hazlo desde su detalle',
+                  style: AppTextStyles.bodyMedium(koro.mutedForeground),
+                ),
               ],
               if (_error != null) ...[
                 const SizedBox(height: AppSpacing.md),

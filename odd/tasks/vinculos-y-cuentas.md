@@ -22,13 +22,15 @@ Diseño completo: docs/plan-evolucion.md (fases 1-4)
 ## Tasks
 - T1 Fase 1 backend: enlazar gasto a tarjeta/deuda (S1,S3) — delegado (paralelo con T2, superficies disjuntas)
 - T2 Fase 1 app: selectores de tarjeta/cuotas/deuda, invalidaciones, cola offline (S1) — delegado
-- T3 Fase 2 backend: cuentas, libro de cuentas, V10, enlace gasto/ingreso, traspasos (S2,S4,S5)
-- T4 Fase 3 app: Cuentas, selector de cuenta en formularios, traspasos (S2)
+- T3 Fase 2 backend: cuentas, libro de cuentas, V10, enlace gasto/ingreso, traspasos (S2,S4,S5) — hecho, en producción (PR #51/#52, ffbccb9)
+- T4 Fase 3 app: Cuentas, selector de cuenta en formularios, traspasos (S2) — inline, rama feat/cuentas-app
 - T5 Fase 4: reportes, tasa de ahorro, contexto de IA y extractos con el nuevo modelo (S2,S4)
 
 ## Log
 - L1 (2026-12-23) Petición original del usuario: "1. digamso que tengo una deuda, la unica manera de agregar dienro a esa deuda es a traves de la pestana de deudas, seria bueno si uno pudiera agregar desde moviemintos, ya sea un gasto, entonces asociarlo a esa deuda, lo mismo para las tarjetas. 2. tambien para ahorros, seria bueno, y despues unirlo con los movimientos tambien, si el dinero que ingresa va a ahorros o se usa para gastos viene de tarjeta de credito o de ahorro y demás, poder relacionar todo eso, haz un buen plan de impelmentacion y empieza a trabajar"
 - L2 Ruta T1/T2: delegadas porque son dos unidades independientes (backend y app, superficies disjuntas, varios minutos cada una) lanzadas juntas con el contrato de arriba. Riesgo T1: contrato público de /api/expenses (item 3).
+- L3 (2026-12-23) T3: suite backend 1049/0; revisión independiente sin bloqueantes; V10 aplicada en Neon.
+- L4 (2026-12-23) T4: el selector de cuenta arranca en "Sin cuenta", no en la última usada como decía el plan: preseleccionar una movería saldo real sin decisión del usuario y el libro no se deshace. Cola offline SQLite v4→v5 (`account_id`), probada contra un archivo v4 real.
 
 ## Contrato de la fase 2 (cuentas y ahorros, backend)
 - Tablas nuevas (migración V10, aditiva): `accounts` (user_id, name ≤100, type CASH|BANK|DEBIT_CARD|SAVINGS, bank, last_four 4 dígitos, current_balance ≥ 0 con CHECK, target_amount > 0 y target_date solo SAVINGS, archived, createdAt, updatedAt) y `account_movements` (account_id, type DEPOSIT|WITHDRAWAL|TRANSFER_IN|TRANSFER_OUT|ADJUSTMENT_IN|ADJUSTMENT_OUT, amount > 0, date, description, transfer_id uuid nullable que une las dos patas de un traspaso, createdAt). Libro inmutable: sin PUT/DELETE/PATCH (405, con test como en deudas/tarjetas). `expenses.account_movement_id` e `incomes.account_movement_id` (FK ON DELETE SET NULL, índice).
