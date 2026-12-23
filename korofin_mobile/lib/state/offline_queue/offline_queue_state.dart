@@ -6,6 +6,8 @@ class OfflineQueueState {
     required this.syncing,
     this.lastDiscardedCount = 0,
     this.heldForConfirmationCount = 0,
+    this.failedCount = 0,
+    this.failureMessage,
   });
 
   const OfflineQueueState.initial() : this(pendingCount: 0, syncing: false);
@@ -21,6 +23,11 @@ class OfflineQueueState {
   /// duplicado). Ver `SyncResult.heldForConfirmation`.
   final int heldForConfirmationCount;
 
+  /// Gastos enlazados rechazados con 409 (cupo/saldo excedido) que siguen en
+  /// la cola, y el mensaje del backend. Ver `SyncResult.failed`.
+  final int failedCount;
+  final String? failureMessage;
+
   bool get hasPending => pendingCount > 0;
 
   OfflineQueueState copyWith({
@@ -28,6 +35,9 @@ class OfflineQueueState {
     bool? syncing,
     int? lastDiscardedCount,
     int? heldForConfirmationCount,
+    int? failedCount,
+    String? failureMessage,
+    bool clearFailureMessage = false,
   }) =>
       OfflineQueueState(
         pendingCount: pendingCount ?? this.pendingCount,
@@ -35,5 +45,8 @@ class OfflineQueueState {
         lastDiscardedCount: lastDiscardedCount ?? this.lastDiscardedCount,
         heldForConfirmationCount:
             heldForConfirmationCount ?? this.heldForConfirmationCount,
+        failedCount: failedCount ?? this.failedCount,
+        failureMessage:
+            clearFailureMessage ? null : (failureMessage ?? this.failureMessage),
       );
 }

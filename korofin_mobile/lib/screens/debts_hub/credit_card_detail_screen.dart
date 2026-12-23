@@ -5,7 +5,9 @@ import '../../core/network/api_exception.dart';
 import '../../core/format/amount_input_formatter.dart';
 import '../../data/formatters.dart';
 import '../../models/credit_card.dart';
+import '../../models/movement.dart';
 import '../../state/cards/cards_controller.dart';
+import '../../state/movements/movements_controller.dart';
 import '../../theme/app_spacing.dart';
 import '../../theme/app_text_styles.dart';
 import '../../theme/app_theme.dart';
@@ -27,6 +29,8 @@ class CreditCardDetailScreen extends ConsumerWidget {
       await action();
       ref.invalidate(cardDetailProvider(cardId));
       ref.invalidate(cardsProvider);
+      // Una compra crea su gasto derivado: la lista de gastos debe recargarse.
+      ref.invalidate(movementsProvider(MovementType.expense));
     } on ApiException catch (e) {
       if (context.mounted) {
         ScaffoldMessenger.of(context)

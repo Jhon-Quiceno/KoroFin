@@ -34,6 +34,8 @@ public interface ExpenseMapper {
 
     @Mapping(target = "categoryId", source = "category.id")
     @Mapping(target = "categoryName", source = "category.name")
+    @Mapping(target = "debtPaymentId", source = "debtPayment.id")
+    @Mapping(target = "cardMovementId", source = "cardMovement.id")
     ExpenseResponse toResponse(Expense expense);
 
     @Mapping(target = "id", ignore = true)

@@ -4,7 +4,13 @@ import 'package:korofin_mobile/core/network/api_exception.dart';
 import 'package:korofin_mobile/core/providers.dart';
 import 'package:korofin_mobile/core/network/connectivity_gateway.dart';
 import 'package:korofin_mobile/core/storage/offline_queue_store.dart';
+import 'package:korofin_mobile/data/repositories/card_repository.dart';
+import 'package:korofin_mobile/data/repositories/debt_repository.dart';
 import 'package:korofin_mobile/data/repositories/expense_repository.dart';
+import 'package:korofin_mobile/models/credit_card.dart';
+import 'package:korofin_mobile/models/debt.dart';
+import 'package:korofin_mobile/state/cards/cards_controller.dart';
+import 'package:korofin_mobile/state/debts/debts_controller.dart';
 import 'package:korofin_mobile/data/repositories/income_repository.dart';
 import 'package:korofin_mobile/data/repositories/offline_queue_repository.dart';
 import 'package:korofin_mobile/models/movement.dart';
@@ -76,6 +82,101 @@ class _OfflineExpenseRepository extends _FakeExpenseRepository {
     createCalls++;
     throw const ApiException(message: 'sin conexión', isNetworkError: true);
   }
+}
+
+class _CountingCardRepository implements CardRepository {
+  int listCalls = 0;
+  int getCalls = 0;
+
+  CreditCard get _card => const CreditCard(
+        id: 5,
+        name: 'Visa',
+        franchise: CardFranchise.visa,
+        creditLimit: 1000,
+        monthlyRate: 2,
+        cutoffDay: 1,
+        paymentDueDay: 15,
+        currentBalance: 0,
+        availableCredit: 1000,
+      );
+
+  @override
+  Future<PageResponse<CreditCard>> list({int page = 0, int size = 50}) async {
+    listCalls++;
+    return PageResponse<CreditCard>(
+        content: <CreditCard>[_card],
+        page: 0,
+        totalElements: 1,
+        totalPages: 1,
+        isLast: true);
+  }
+
+  @override
+  Future<CreditCard> get(int id) async {
+    getCalls++;
+    return _card;
+  }
+
+  @override
+  Future<PageResponse<CardMovement>> movements(int cardId,
+          {int page = 0, int size = 50}) async =>
+      const PageResponse<CardMovement>(
+          content: <CardMovement>[],
+          page: 0,
+          totalElements: 0,
+          totalPages: 1,
+          isLast: true);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => throw UnimplementedError();
+}
+
+class _CountingDebtRepository implements DebtRepository {
+  int listCalls = 0;
+  int getCalls = 0;
+
+  Debt get _debt =>
+      const Debt(id: 8, name: 'Moto', totalAmount: 500, remainingAmount: 300);
+
+  @override
+  Future<PageResponse<Debt>> list({int page = 0, int size = 20}) async {
+    listCalls++;
+    return PageResponse<Debt>(
+        content: <Debt>[_debt],
+        page: 0,
+        totalElements: 1,
+        totalPages: 1,
+        isLast: true);
+  }
+
+  @override
+  Future<Debt> get(int id) async {
+    getCalls++;
+    return _debt;
+  }
+
+  @override
+  Future<PageResponse<DebtPayment>> payments(int debtId,
+          {int page = 0, int size = 50}) async =>
+      const PageResponse<DebtPayment>(
+          content: <DebtPayment>[],
+          page: 0,
+          totalElements: 0,
+          totalPages: 1,
+          isLast: true);
+
+  @override
+  Future<PageResponse<DebtCharge>> charges(int debtId,
+          {int page = 0, int size = 50}) async =>
+      const PageResponse<DebtCharge>(
+          content: <DebtCharge>[],
+          page: 0,
+          totalElements: 0,
+          totalPages: 1,
+          isLast: true);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => throw UnimplementedError();
 }
 
 /// Repo que falla con un error que NO es de red: debe propagarse tal cual, sin
@@ -188,6 +289,102 @@ void main() {
         container.read(movementsProvider(MovementType.expense)).requireValue;
     expect(list.first.id, 99);
     expect(repo.createCalls, 1);
+  });
+
+  group('invalidaciones al crear un gasto enlazado', () {
+    late _CountingCardRepository cards;
+    late _CountingDebtRepository debts;
+    late ProviderContainer container;
+
+    setUp(() async {
+      cards = _CountingCardRepository();
+      debts = _CountingDebtRepository();
+      container = ProviderContainer(overrides: <Override>[
+        expenseRepositoryProvider.overrideWithValue(_FakeExpenseRepository()),
+        incomeRepositoryProvider.overrideWithValue(_UnusedIncomeRepository()),
+        cardRepositoryProvider.overrideWithValue(cards),
+        debtRepositoryProvider.overrideWithValue(debts),
+      ]);
+      addTearDown(container.dispose);
+      await container.read(movementsProvider(MovementType.expense).future);
+      await container.read(cardsProvider.future);
+      await container.read(debtsProvider.future);
+      await container.read(cardDetailProvider(5).future);
+      await container.read(debtDetailProvider(8).future);
+    });
+
+    Future<void> addDraft(MovementDraft draft) => container
+        .read(movementsProvider(MovementType.expense).notifier)
+        .add(draft);
+
+    test('con cardId refresca tarjetas y su detalle, no deudas', () async {
+      await addDraft(MovementDraft(
+        amount: 10,
+        date: DateTime(2026, 9, 1),
+        paymentMethod: PaymentMethod.creditCard,
+        cardId: 5,
+      ));
+      await container.read(cardsProvider.future);
+      await container.read(cardDetailProvider(5).future);
+      await container.read(debtsProvider.future);
+
+      expect(cards.listCalls, 2);
+      expect(cards.getCalls, 2);
+      expect(debts.listCalls, 1);
+      expect(debts.getCalls, 1);
+    });
+
+    test('con debtId refresca deudas y su detalle, no tarjetas', () async {
+      await addDraft(MovementDraft(
+        amount: 10,
+        date: DateTime(2026, 9, 1),
+        debtId: 8,
+      ));
+      await container.read(debtsProvider.future);
+      await container.read(debtDetailProvider(8).future);
+      await container.read(cardsProvider.future);
+
+      expect(debts.listCalls, 2);
+      expect(debts.getCalls, 2);
+      expect(cards.listCalls, 1);
+      expect(cards.getCalls, 1);
+    });
+
+    test('sin enlaces no toca tarjetas ni deudas', () async {
+      await addDraft(MovementDraft(amount: 10, date: DateTime(2026, 9, 1)));
+      await container.read(cardsProvider.future);
+      await container.read(debtsProvider.future);
+
+      expect(cards.listCalls, 1);
+      expect(debts.listCalls, 1);
+    });
+  });
+
+  test('add encola el borrador enlazado con cardId, cuotas y debtId',
+      () async {
+    final store = InMemoryOfflineQueueStore();
+    final container = _offlineContainer(_OfflineExpenseRepository(), store);
+    await container.read(movementsProvider(MovementType.expense).future);
+    final notifier =
+        container.read(movementsProvider(MovementType.expense).notifier);
+
+    await notifier.add(MovementDraft(
+      amount: 100,
+      date: DateTime(2026, 9, 1),
+      paymentMethod: PaymentMethod.creditCard,
+      cardId: 2,
+      installmentCount: 3,
+    ));
+    await notifier.add(MovementDraft(
+      amount: 50,
+      date: DateTime(2026, 9, 1),
+      debtId: 4,
+    ));
+
+    final pending = await store.pendingFor(7);
+    expect(pending[0].draft.cardId, 2);
+    expect(pending[0].draft.installmentCount, 3);
+    expect(pending[1].draft.debtId, 4);
   });
 
   test('remove saca el movimiento de la lista', () async {

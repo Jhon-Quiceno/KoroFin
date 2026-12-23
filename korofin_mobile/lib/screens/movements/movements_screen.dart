@@ -263,12 +263,28 @@ class _MovementListState extends ConsumerState<_MovementList> {
       context,
       type: widget.type,
       initial: movement,
+      allowLinks: false,
     );
     if (result == null) return;
     await _guard(() => ref
         .read(movementsProvider(widget.type).notifier)
         .edit(movement.id, result.draft));
   }
+
+  Future<bool?> _confirmDelete(BuildContext context) => showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('¿Borrar el movimiento?'),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.of(context).pop(false),
+                child: const Text('Cancelar')),
+            FilledButton(
+                onPressed: () => Navigator.of(context).pop(true),
+                child: const Text('Borrar')),
+          ],
+        ),
+      );
 
   Future<void> _delete(Movement movement) async {
     await _guard(() =>
@@ -386,22 +402,21 @@ class _MovementListState extends ConsumerState<_MovementList> {
                         child: Icon(Icons.delete_outline,
                             color: context.koroColors.danger),
                       ),
-                      confirmDismiss: (_) => showDialog<bool>(
-                        context: context,
-                        builder: (context) => AlertDialog(
-                          title: const Text('¿Borrar el movimiento?'),
-                          actions: [
-                            TextButton(
-                                onPressed: () =>
-                                    Navigator.of(context).pop(false),
-                                child: const Text('Cancelar')),
-                            FilledButton(
-                                onPressed: () =>
-                                    Navigator.of(context).pop(true),
-                                child: const Text('Borrar')),
-                          ],
-                        ),
-                      ),
+                      confirmDismiss: (_) {
+                        if (movement.isLinked) {
+                          // El backend responde 409 al borrar un gasto
+                          // enlazado: se avisa en vez de ofrecer el borrado.
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text(
+                                  'Está ligado a una deuda/tarjeta; para '
+                                  'borrarlo hazlo desde su detalle'),
+                            ),
+                          );
+                          return Future<bool>.value(false);
+                        }
+                        return _confirmDelete(context);
+                      },
                       onDismissed: (_) => _delete(movement),
                       child: _TransactionRow(
                         movement: movement,

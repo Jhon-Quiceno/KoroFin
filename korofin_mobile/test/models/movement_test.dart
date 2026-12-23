@@ -48,6 +48,53 @@ void main() {
     expect(json.containsKey('categoryId'), isFalse);
   });
 
+  test('toExpenseJson envía cardId e installmentCount solo si existen', () {
+    final json = MovementDraft(
+      amount: 900,
+      date: DateTime(2026, 3, 1),
+      paymentMethod: PaymentMethod.creditCard,
+      cardId: 4,
+      installmentCount: 6,
+    ).toExpenseJson();
+
+    expect(json['cardId'], 4);
+    expect(json['installmentCount'], 6);
+    expect(json.containsKey('debtId'), isFalse);
+  });
+
+  test('toExpenseJson envía debtId y omite los campos de tarjeta', () {
+    final json = MovementDraft(
+      amount: 900,
+      date: DateTime(2026, 3, 1),
+      paymentMethod: PaymentMethod.cash,
+      debtId: 8,
+    ).toExpenseJson();
+
+    expect(json['debtId'], 8);
+    expect(json.containsKey('cardId'), isFalse);
+    expect(json.containsKey('installmentCount'), isFalse);
+  });
+
+  test('fromExpenseJson parsea debtPaymentId y cardMovementId', () {
+    final base = <String, dynamic>{
+      'id': 1,
+      'amount': 10,
+      'date': '2026-09-03',
+      'paymentMethod': 'CASH',
+    };
+    final plain = Movement.fromExpenseJson(base);
+    expect(plain.isLinked, isFalse);
+    expect(plain.debtPaymentId, isNull);
+
+    final debt = Movement.fromExpenseJson({...base, 'debtPaymentId': 12});
+    expect(debt.debtPaymentId, 12);
+    expect(debt.isLinked, isTrue);
+
+    final card = Movement.fromExpenseJson({...base, 'cardMovementId': 30});
+    expect(card.cardMovementId, 30);
+    expect(card.isLinked, isTrue);
+  });
+
   test('toIncomeJson incluye categoryId y descripción cuando están', () {
     final draft = MovementDraft(
       amount: 50,
