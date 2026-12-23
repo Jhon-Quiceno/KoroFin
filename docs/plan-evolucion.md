@@ -117,5 +117,5 @@ Riesgo: migración de datos nueva y cambio de contrato; revisión independiente 
 
 ## Pendientes de seguridad
 
-- Eliminar la integración con Telegram (canal descartado): ver `docs/auditoria-seguridad.md`.
+- ~~Eliminar la integración con Telegram (canal descartado).~~ Hecho (V12).
 - Verificar el supuesto de proxy de Render (`trusted-proxy-hops=1`).

@@ -18,8 +18,7 @@ import java.time.Instant;
  * Rate limiting básico en memoria para los endpoints más expuestos a abuso: login, registro, y
  * las rutas que disparan una llamada a un proveedor de IA pago/con límite propio por request
  * ({@code /api/ai/chat}, {@code /api/receipts/scan}, {@code /api/ai/categorize},
- * {@code /api/ai/insights/generate} y {@code /api/statement-imports/preview}) y la emisión de
- * códigos de vínculo de Telegram.
+ * {@code /api/ai/insights/generate} y {@code /api/statement-imports/preview}).
  *
  * <p><b>Decisión de orden del filtro:</b> se registra vía
  * {@code addFilterAfter(rateLimitFilter, JwtAuthenticationFilter.class)} en
@@ -44,12 +43,11 @@ public class RateLimitFilter extends OncePerRequestFilter {
     private static final String REGISTER_PATH = "/api/users/register";
     private static final String AI_CHAT_PATH = "/api/ai/chat";
     private static final String RECEIPT_SCAN_PATH = "/api/receipts/scan";
-    // Rutas que gastan la llave de IA del operador sin pasar por la cuota mensual del chat, y la que
-    // emite códigos de vínculo de Telegram. Todas se limitan por usuario autenticado.
+    // Rutas que gastan la llave de IA del operador sin pasar por la cuota mensual del chat. Se
+    // limitan por usuario autenticado.
     private static final String AI_CATEGORIZE_PATH = "/api/ai/categorize";
     private static final String AI_INSIGHT_GENERATE_PATH = "/api/ai/insights/generate";
     private static final String STATEMENT_PREVIEW_PATH = "/api/statement-imports/preview";
-    private static final String TELEGRAM_LINK_CODE_PATH = "/api/integrations/telegram/link-code";
 
     private final InMemoryRateLimiter rateLimiter = new InMemoryRateLimiter();
 
@@ -65,8 +63,6 @@ public class RateLimitFilter extends OncePerRequestFilter {
     private final Duration receiptScanWindow;
     private final int aiOperatorMaxRequests;
     private final Duration aiOperatorWindow;
-    private final int linkCodeMaxRequests;
-    private final Duration linkCodeWindow;
 
     public RateLimitFilter(
             @Value("${app.rate-limit.login.max-requests:5}") int loginMaxRequests,
@@ -79,8 +75,6 @@ public class RateLimitFilter extends OncePerRequestFilter {
             @Value("${app.rate-limit.receipt-scan.window-seconds:60}") long receiptScanWindowSeconds,
             @Value("${app.rate-limit.ai-operator.max-requests:10}") int aiOperatorMaxRequests,
             @Value("${app.rate-limit.ai-operator.window-seconds:60}") long aiOperatorWindowSeconds,
-            @Value("${app.rate-limit.link-code.max-requests:5}") int linkCodeMaxRequests,
-            @Value("${app.rate-limit.link-code.window-seconds:60}") long linkCodeWindowSeconds,
             @Value("${app.rate-limit.trusted-proxy-hops:0}") int trustedProxyHops,
             @Value("${app.rate-limit.trust-cf-connecting-ip:false}") boolean trustCfConnectingIp
     ) {
@@ -95,8 +89,6 @@ public class RateLimitFilter extends OncePerRequestFilter {
         this.receiptScanWindow = Duration.ofSeconds(receiptScanWindowSeconds);
         this.aiOperatorMaxRequests = aiOperatorMaxRequests;
         this.aiOperatorWindow = Duration.ofSeconds(aiOperatorWindowSeconds);
-        this.linkCodeMaxRequests = linkCodeMaxRequests;
-        this.linkCodeWindow = Duration.ofSeconds(linkCodeWindowSeconds);
     }
 
     @Override
@@ -139,9 +131,6 @@ public class RateLimitFilter extends OncePerRequestFilter {
         }
         if (STATEMENT_PREVIEW_PATH.equals(path)) {
             return new RateLimitRule(authenticatedKey(request, "statement-preview"), "other", aiOperatorMaxRequests, aiOperatorWindow);
-        }
-        if (TELEGRAM_LINK_CODE_PATH.equals(path)) {
-            return new RateLimitRule(authenticatedKey(request, "telegram-link-code"), "other", linkCodeMaxRequests, linkCodeWindow);
         }
         return null;
     }

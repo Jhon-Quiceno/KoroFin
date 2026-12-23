@@ -23,8 +23,8 @@ services:
     ports:
       - "8080:8080"
     environment:
-      # Sin esto el contenedor corre en UTC. Cualquier fecha calculada por el servidor (ej. el
-      # gasto que crea el bot de Telegram con "fecha de hoy") queda desalineada con la hora local
+      # Sin esto el contenedor corre en UTC. Cualquier fecha calculada por el servidor (ej. un
+      # movimiento con "fecha de hoy") queda desalineada con la hora local
       # del usuario si no se fija el timezone del contenedor.
       TZ: ${APP_TIMEZONE:-America/Bogota}
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-dev}
@@ -54,8 +54,6 @@ services:
       AI_READ_TIMEOUT_SECONDS: ${AI_READ_TIMEOUT_SECONDS}
       RESEND_API_KEY: ${RESEND_API_KEY}
       MAIL_FROM: ${MAIL_FROM}
-      # Secreto compartido con n8n para los endpoints de /api/integrations/telegram/*
-      TELEGRAM_WEBHOOK_SECRET: ${TELEGRAM_WEBHOOK_SECRET}
     depends_on:
       db:
         condition: service_healthy
@@ -107,18 +105,10 @@ services:
       N8N_HOST: ${N8N_HOST:-localhost}
       N8N_PORT: 5678
       N8N_PROTOCOL: ${N8N_PROTOCOL:-http}
-      # URL publica por la que Telegram llega a n8n para registrar el webhook (requiere HTTPS).
-      # En local hace falta un tunel; vacio = n8n arma la URL con N8N_PROTOCOL+N8N_HOST+N8N_PORT,
-      # que no sirve para el Telegram Trigger sin tunel.
       N8N_WEBHOOK_URL: ${N8N_WEBHOOK_URL:-}
-      # Las expresiones de n8n no leen $env por defecto (seguridad). El workflow de Telegram
-      # referencia {{ $env.TELEGRAM_WEBHOOK_SECRET }} en los nodos HTTP Request, asi que hace
-      # falta habilitarlo explicitamente. Aceptable en un entorno local de desarrollo.
-      N8N_BLOCK_ENV_ACCESS_IN_NODE: "false"
       N8N_SECURE_COOKIE: false
       GENERIC_TIMEZONE: America/Bogota
       N8N_DEFAULT_BINARY_DATA_MODE: default
-      TELEGRAM_WEBHOOK_SECRET: ${TELEGRAM_WEBHOOK_SECRET}
     volumes:
       - n8n_data:/home/node/.n8n
     depends_on:

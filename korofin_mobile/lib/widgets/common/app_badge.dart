@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../../theme/app_spacing.dart';
 import '../../theme/app_text_styles.dart';
 
-/// Badge en píldora, p. ej. "Categorizado por IA", "Vía Telegram" o el aviso
+/// Badge en píldora, p. ej. "Categorizado por IA" o el aviso
 /// de vencimiento próximo. Fondo del color semántico al 15 % y texto al 100 %.
 class AppBadge extends StatelessWidget {
   const AppBadge({

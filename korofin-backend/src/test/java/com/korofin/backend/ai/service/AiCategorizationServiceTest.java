@@ -2,7 +2,6 @@ package com.korofin.backend.ai.service;
 
 import com.korofin.backend.ai.dto.CategorizeRequest;
 import com.korofin.backend.ai.dto.CategorizeResponse;
-import com.korofin.backend.ai.dto.MovementClassification;
 import com.korofin.backend.ai.entity.AiUsageEventType;
 import com.korofin.backend.expense.entity.Category;
 import com.korofin.backend.expense.entity.CategoryType;
@@ -21,7 +20,6 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
-import tools.jackson.databind.json.JsonMapper;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -45,9 +43,7 @@ class AiCategorizationServiceTest {
 
     @BeforeEach
     void setUp() {
-        // JsonMapper es la implementación concreta de ObjectMapper en Jackson 3 (tools.jackson),
-        // el mismo tipo que Spring Boot 4 auto-configura e inyecta en el servicio real.
-        service = new AiCategorizationService(categoryRepository, aiChatOrchestrator, JsonMapper.builder().build());
+        service = new AiCategorizationService(categoryRepository, aiChatOrchestrator);
     }
 
     @AfterEach
@@ -185,120 +181,6 @@ class AiCategorizationServiceTest {
         Assertions.assertNull(response.categoryId());
         Assertions.assertNull(response.categoryName());
         verify(aiChatOrchestrator, never()).complete(anyList(), any());
-    }
-
-    @Test
-    void classifyMovementShouldReturnIncomeWithMatchedCategoryForCleanJson() {
-        Category salario = buildCategory(3L, "Salario", CategoryType.INCOME);
-        when(categoryRepository.findAllByUser_IdAndTypeOrderByNameAsc(10L, CategoryType.INCOME))
-                .thenReturn(List.of(salario));
-        when(categoryRepository.findAllByUser_IdAndTypeOrderByNameAsc(10L, CategoryType.EXPENSE))
-                .thenReturn(List.of());
-        when(aiChatOrchestrator.complete(anyList(), any()))
-                .thenReturn(new ChatCompletionResult(
-                        "{\"movementType\":\"INCOME\",\"categoryName\":\"Salario\"}", "groq", "llama-3.3", 12, 4));
-
-        MovementClassification classification = service.classifyMovement(10L, "Me pagaron el sueldo", BigDecimal.valueOf(2500000));
-
-        Assertions.assertEquals(CategoryType.INCOME, classification.type());
-        Assertions.assertEquals(3L, classification.categoryId());
-        Assertions.assertEquals("Salario", classification.categoryName());
-        ArgumentCaptor<AiCallContext> ctxCaptor = ArgumentCaptor.forClass(AiCallContext.class);
-        verify(aiChatOrchestrator).complete(anyList(), ctxCaptor.capture());
-        Assertions.assertEquals(new AiCallContext(10L, AiUsageEventType.CATEGORIZE), ctxCaptor.getValue());
-    }
-
-    @Test
-    void classifyMovementShouldReturnExpenseWithMatchedCategoryForCleanJson() {
-        Category transporte = buildCategory(2L, "Transporte", CategoryType.EXPENSE);
-        when(categoryRepository.findAllByUser_IdAndTypeOrderByNameAsc(11L, CategoryType.INCOME))
-                .thenReturn(List.of());
-        when(categoryRepository.findAllByUser_IdAndTypeOrderByNameAsc(11L, CategoryType.EXPENSE))
-                .thenReturn(List.of(transporte));
-        when(aiChatOrchestrator.complete(anyList(), any()))
-                .thenReturn(new ChatCompletionResult(
-                        "{\"movementType\":\"EXPENSE\",\"categoryName\":\"Transporte\"}", "groq", "llama-3.3", null, null));
-
-        MovementClassification classification = service.classifyMovement(11L, "Uber al trabajo", BigDecimal.valueOf(15000));
-
-        Assertions.assertEquals(CategoryType.EXPENSE, classification.type());
-        Assertions.assertEquals(2L, classification.categoryId());
-        Assertions.assertEquals("Transporte", classification.categoryName());
-    }
-
-    @Test
-    void classifyMovementShouldFallBackToExpenseWithNullCategoryWhenJsonIsMalformed() {
-        when(categoryRepository.findAllByUser_IdAndTypeOrderByNameAsc(12L, CategoryType.INCOME)).thenReturn(List.of());
-        when(categoryRepository.findAllByUser_IdAndTypeOrderByNameAsc(12L, CategoryType.EXPENSE)).thenReturn(List.of());
-        when(aiChatOrchestrator.complete(anyList(), any()))
-                .thenReturn(new ChatCompletionResult("esto no es JSON", "groq", "llama-3.3", 5, 3));
-
-        MovementClassification classification = service.classifyMovement(12L, "Algo raro", BigDecimal.valueOf(1000));
-
-        Assertions.assertEquals(CategoryType.EXPENSE, classification.type());
-        Assertions.assertNull(classification.categoryId());
-        Assertions.assertNull(classification.categoryName());
-        ArgumentCaptor<AiCallContext> ctxCaptor = ArgumentCaptor.forClass(AiCallContext.class);
-        verify(aiChatOrchestrator).complete(anyList(), ctxCaptor.capture());
-        Assertions.assertEquals(new AiCallContext(12L, AiUsageEventType.CATEGORIZE), ctxCaptor.getValue());
-    }
-
-    @Test
-    void classifyMovementShouldFallBackToExpenseWhenMovementTypeIsUnrecognized() {
-        when(categoryRepository.findAllByUser_IdAndTypeOrderByNameAsc(13L, CategoryType.INCOME)).thenReturn(List.of());
-        when(categoryRepository.findAllByUser_IdAndTypeOrderByNameAsc(13L, CategoryType.EXPENSE)).thenReturn(List.of());
-        when(aiChatOrchestrator.complete(anyList(), any()))
-                .thenReturn(new ChatCompletionResult(
-                        "{\"movementType\":\"NOSEQUE\",\"categoryName\":null}", "groq", "llama-3.3", null, null));
-
-        MovementClassification classification = service.classifyMovement(13L, "Algo ambiguo", BigDecimal.valueOf(1000));
-
-        Assertions.assertEquals(CategoryType.EXPENSE, classification.type());
-        Assertions.assertNull(classification.categoryId());
-    }
-
-    @Test
-    void classifyMovementShouldNotRecordUsageWhenOrchestratorThrows() {
-        when(categoryRepository.findAllByUser_IdAndTypeOrderByNameAsc(14L, CategoryType.INCOME)).thenReturn(List.of());
-        when(categoryRepository.findAllByUser_IdAndTypeOrderByNameAsc(14L, CategoryType.EXPENSE)).thenReturn(List.of());
-        when(aiChatOrchestrator.complete(anyList(), any()))
-                .thenThrow(new AiProviderNotConfiguredException(AiChatOrchestrator.GENERIC_MESSAGE));
-
-        Assertions.assertThrows(AiProviderNotConfiguredException.class, () ->
-                service.classifyMovement(14L, "Algo", BigDecimal.valueOf(1000))
-        );
-    }
-
-    @Test
-    void classifyMovementShouldHandleEmptyCategoryListsOnBothSides() {
-        when(categoryRepository.findAllByUser_IdAndTypeOrderByNameAsc(15L, CategoryType.INCOME)).thenReturn(List.of());
-        when(categoryRepository.findAllByUser_IdAndTypeOrderByNameAsc(15L, CategoryType.EXPENSE)).thenReturn(List.of());
-        when(aiChatOrchestrator.complete(anyList(), any()))
-                .thenReturn(new ChatCompletionResult(
-                        "{\"movementType\":\"INCOME\",\"categoryName\":null}", "groq", "llama-3.3", null, null));
-
-        MovementClassification classification = service.classifyMovement(15L, "Venta de un mueble", BigDecimal.valueOf(50000));
-
-        Assertions.assertEquals(CategoryType.INCOME, classification.type());
-        Assertions.assertNull(classification.categoryId());
-        Assertions.assertNull(classification.categoryName());
-    }
-
-    @Test
-    void classifyMovementShouldParseJsonWrappedInMarkdownCodeFence() {
-        when(categoryRepository.findAllByUser_IdAndTypeOrderByNameAsc(16L, CategoryType.INCOME)).thenReturn(List.of());
-        when(categoryRepository.findAllByUser_IdAndTypeOrderByNameAsc(16L, CategoryType.EXPENSE)).thenReturn(List.of());
-        String fenced = """
-                ```json
-                {"movementType":"EXPENSE","categoryName":null}
-                ```
-                """;
-        when(aiChatOrchestrator.complete(anyList(), any()))
-                .thenReturn(new ChatCompletionResult(fenced, "groq", "llama-3.3", null, null));
-
-        MovementClassification classification = service.classifyMovement(16L, "Compra en el super", BigDecimal.valueOf(30000));
-
-        Assertions.assertEquals(CategoryType.EXPENSE, classification.type());
     }
 
     private static Category buildCategory(Long id, String name, CategoryType type) {
