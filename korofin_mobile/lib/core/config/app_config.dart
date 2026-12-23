@@ -13,6 +13,11 @@ class AppConfig {
     defaultValue: 'http://10.0.2.2:8080',
   );
 
+  /// Commit del que salió el APK (lo pasa `mobile-distribute.yml`); identifica la
+  /// versión en los reportes de fallos.
+  static const String appVersion =
+      String.fromEnvironment('APP_VERSION', defaultValue: 'local');
+
   /// Tope de espera de una request normal, con el backend ya despierto. Sin
   /// esto, con el backend caído la app se queda colgada indefinidamente.
   ///

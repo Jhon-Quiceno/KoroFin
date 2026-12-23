@@ -21,6 +21,12 @@ public interface AccountMovementRepository extends JpaRepository<AccountMovement
     /** Movimientos de una cuenta, el más reciente primero (el id desempata dentro de la misma fecha). */
     Page<AccountMovement> findAllByAccount_IdOrderByDateDescIdDesc(Long accountId, Pageable pageable);
 
+    /** Libro completo del usuario en {@code [start, end]} (inclusive), lo más reciente primero, para exportar. */
+    @Query("SELECT m FROM AccountMovement m JOIN FETCH m.account a WHERE a.user.id = :userId "
+            + "AND m.date BETWEEN :start AND :end ORDER BY m.date DESC, m.id DESC")
+    List<AccountMovement> findLedgerByUserAndPeriod(
+            @Param("userId") Long userId, @Param("start") LocalDate start, @Param("end") LocalDate end);
+
     /** Asientos de ciertos tipos del usuario en {@code [start, end]} (inclusive), de todas sus cuentas. */
     List<AccountMovement> findAllByAccount_User_IdAndTypeInAndDateBetween(
             Long userId, Collection<AccountMovementType> types, LocalDate start, LocalDate end);

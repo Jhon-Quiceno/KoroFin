@@ -44,7 +44,7 @@ jobs:
         run: flutter pub get
 
       - name: Build APK de release
-        run: flutter build apk --release --dart-define=API_BASE_URL=https://korofin-backend.onrender.com
+        run: flutter build apk --release --dart-define=API_BASE_URL=https://korofin-backend.onrender.com --dart-define=APP_VERSION=${GITHUB_SHA::7}
 
       - name: Subir a Firebase App Distribution
         uses: wzieba/Firebase-Distribution-Github-Action@v1

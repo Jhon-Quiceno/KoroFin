@@ -69,6 +69,7 @@ dependencies:
   sqflite: ^2.4.1
   path: ^1.9.1
   connectivity_plus: ^6.1.3
+  pdf: ^3.14.0
 
 dev_dependencies:
   flutter_test:
@@ -104,6 +105,10 @@ flutter:
     - family: HankenGrotesk
       fonts:
         - asset: assets/fonts/HankenGrotesk.ttf
+
+  # La misma tipografía, legible como archivo para incrustarla en el PDF.
+  assets:
+    - assets/fonts/HankenGrotesk.ttf
 
   # The following line ensures that the Material Icons font is
   # included with your application, so that you can use the icons in

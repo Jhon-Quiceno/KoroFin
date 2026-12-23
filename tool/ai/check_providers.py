@@ -36,12 +36,12 @@ CATALOGO = {
     "opencode": ("https://opencode.ai/inference/openai/v1", "deepseek-v4.1-flash-free", None),
     "openrouter": ("https://openrouter.ai/api/v1",
                    "nvidia/nemotron-3-nano-30b-a3b", "inclusionai/ling-3.0-flash-vl"),
-    "groq": ("https://api.groq.com/openai/v1", "openai/gpt-oss-120b", None),
+    "groq": ("https://api.groq.com/openai/v1", "openai/gpt-oss-120b", "qwen/qwen3.8-27b"),
 }
 # Mismo orden que AiProviderRegistry.DEFAULT_PRIORITY.
 PRIORIDAD_POR_DEFECTO = ["gemini", "nvidia", "opencode", "openrouter", "groq"]
 # Proveedores que aceptan un modelo de vision configurable por variable de entorno.
-TIENE_VAR_VISION = {"gemini", "nvidia", "openrouter"}
+TIENE_VAR_VISION = {"gemini", "nvidia", "openrouter", "groq"}
 USER_AGENT = "korofin-check-providers/1.0"
 PROMPT_CHAT = "Responde solo con la palabra: ok"
 PROMPT_VISION = "Responde solo con una palabra: que color predomina en la imagen?"

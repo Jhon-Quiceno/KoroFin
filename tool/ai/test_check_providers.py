@@ -73,14 +73,16 @@ class EnmascaradoTest(unittest.TestCase):
 class PeticionesTest(unittest.TestCase):
     def setUp(self):
         self.env = {"GEMINI_API_KEY": CLAVE_FALSA, "NVIDIA_API_KEY": "nvapi-xxxxxxxxxxxx",
-                    "GROQ_API_KEY": "gsk_xxxxxxxxxxxx", "GROQ_VISION_MODEL": "ignorado"}
+                    "GROQ_API_KEY": "gsk_xxxxxxxxxxxx", "GROQ_VISION_MODEL": "otro-modelo",
+                    "OPENCODE_API_KEY": "oc_sk_xxxxxxxxxxxx", "OPENCODE_VISION_MODEL": "ignorado"}
 
     def test_resolver_usa_defaults_y_sin_clave_es_none(self):
         g = cp.resolver_proveedor("gemini", self.env)
         self.assertEqual(g["modelo"], "gemini-3.5-flash")
         self.assertEqual(g["modelo_vision"], "gemini-3.5-flash")
         self.assertIsNone(cp.resolver_proveedor("openrouter", self.env))
-        self.assertIsNone(cp.resolver_proveedor("groq", self.env)["modelo_vision"])
+        self.assertEqual(cp.resolver_proveedor("groq", self.env)["modelo_vision"], "otro-modelo")
+        self.assertIsNone(cp.resolver_proveedor("opencode", self.env)["modelo_vision"])
 
     def test_peticion_chat_gemini(self):
         url, cab, cuerpo = cp.armar_peticion_chat(cp.resolver_proveedor("gemini", self.env))

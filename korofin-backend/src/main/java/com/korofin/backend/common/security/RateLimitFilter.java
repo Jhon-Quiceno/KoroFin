@@ -4,6 +4,8 @@ import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -13,6 +15,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 import java.io.IOException;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Rate limiting básico en memoria para los endpoints más expuestos a abuso: login, registro, y
@@ -48,8 +51,15 @@ public class RateLimitFilter extends OncePerRequestFilter {
     private static final String AI_CATEGORIZE_PATH = "/api/ai/categorize";
     private static final String AI_INSIGHT_GENERATE_PATH = "/api/ai/insights/generate";
     private static final String STATEMENT_PREVIEW_PATH = "/api/statement-imports/preview";
+    // Escribe en el log del servidor: se limita para que una app en bucle no lo inunde.
+    private static final String CLIENT_ERRORS_PATH = "/api/client-errors";
+
+    private static final long LIMITED_LOG_INTERVAL_MS = 1_000;
+
+    private static final Logger log = LoggerFactory.getLogger(RateLimitFilter.class);
 
     private final InMemoryRateLimiter rateLimiter = new InMemoryRateLimiter();
+    private final AtomicLong lastLimitedLog = new AtomicLong();
 
     private final ClientIpResolver clientIpResolver;
 
@@ -107,6 +117,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
             return;
         }
 
+        logLimited(request, rule.group());
         writeTooManyRequests(response, request.getRequestURI());
     }
 
@@ -132,7 +143,33 @@ public class RateLimitFilter extends OncePerRequestFilter {
         if (STATEMENT_PREVIEW_PATH.equals(path)) {
             return new RateLimitRule(authenticatedKey(request, "statement-preview"), "other", aiOperatorMaxRequests, aiOperatorWindow);
         }
+        if (CLIENT_ERRORS_PATH.equals(path)) {
+            return new RateLimitRule(authenticatedKey(request, "client-errors"), "other", aiOperatorMaxRequests, aiOperatorWindow);
+        }
         return null;
+    }
+
+    /**
+     * Deja rastro de quién quedó limitado, con la IP recortada, como máximo una vez por segundo para
+     * que un ataque no llene el log. Sirve para confirmar que la IP resuelta es la del cliente y no la
+     * del proxy (ver {@code app.rate-limit.trusted-proxy-hops}).
+     */
+    private void logLimited(HttpServletRequest request, String group) {
+        long now = System.currentTimeMillis();
+        long last = lastLimitedLog.get();
+        if (now - last >= LIMITED_LOG_INTERVAL_MS && lastLimitedLog.compareAndSet(last, now)) {
+            log.warn("rate_limited group={} client={}", group, maskIp(clientIp(request)));
+        }
+    }
+
+    /** "190.24.10.7" -> "190.24.10.x"; en IPv6 solo se conservan los dos primeros grupos. */
+    static String maskIp(String ip) {
+        int lastDot = ip.lastIndexOf('.');
+        if (lastDot > 0) {
+            return ip.substring(0, lastDot) + ".x";
+        }
+        String[] groups = ip.split(":", 3);
+        return groups.length < 3 ? "x" : groups[0] + ":" + groups[1] + ":x";
     }
 
     /**

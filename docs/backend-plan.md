@@ -599,7 +599,7 @@ más grande que el que trae el brief original (que ya traía la mayoría correct
 | `GEMINI_API_KEY` / `GEMINI_MODEL` / `GEMINI_VISION_MODEL` | proveedor Gemini | vacío / catálogo / catálogo | **faltaba en el brief original** |
 | `OPENCODE_API_KEY` / `OPENCODE_MODEL` | proveedor OpenCode | vacío / catálogo | |
 | `OPENROUTER_API_KEY` / `OPENROUTER_MODEL` / `OPENROUTER_VISION_MODEL` | proveedor OpenRouter | vacío / catálogo / catálogo | |
-| `GROQ_API_KEY` / `GROQ_MODEL` | proveedor Groq | vacío / catálogo | **faltaba en el brief original**; catálogo "listo pero inerte" |
+| `GROQ_API_KEY` / `GROQ_MODEL` / `GROQ_VISION_MODEL` | proveedor Groq (texto y visión) | vacío / catálogo | **faltaba en el brief original**; catálogo "listo pero inerte" |
 | `AI_TASK_PRIORITY_CHAT` / `_CATEGORIZE` / `_INSIGHT` / `_STATEMENT_EXTRACT` | prioridad de proveedor por tarea | vacío → usa la global | opcional, todas |
 | `AI_MONTHLY_MESSAGE_LIMIT` | cuota mensual por usuario | `5` | |
 | `AI_READ_TIMEOUT_SECONDS` | timeout HTTP a proveedores IA | `60` | no bajar sin revisar `StatementAiExtractionService` primero |

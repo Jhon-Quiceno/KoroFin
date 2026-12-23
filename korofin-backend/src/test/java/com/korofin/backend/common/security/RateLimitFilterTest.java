@@ -3,6 +3,7 @@ package com.korofin.backend.common.security;
 import jakarta.servlet.FilterChain;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -164,9 +165,10 @@ class RateLimitFilterTest {
     @ValueSource(strings = {
             "/api/ai/categorize",
             "/api/ai/insights/generate",
-            "/api/statement-imports/preview"
+            "/api/statement-imports/preview",
+            "/api/client-errors"
     })
-    void routesThatSpendTheOperatorsAiKeyAreLimitedPerUser(String path) throws Exception {
+    void routesThatSpendTheOperatorsAiKeyOrWriteTheLogAreLimitedPerUser(String path) throws Exception {
         FilterChain chain = mock(FilterChain.class);
         try {
             SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(1L, null));
@@ -181,6 +183,16 @@ class RateLimitFilterTest {
         } finally {
             SecurityContextHolder.clearContext();
         }
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "190.24.10.7, 190.24.10.x",
+            "2800:e2:1c80:9::1, 2800:e2:x",
+            "desconocida, x"
+    })
+    void theLoggedAddressIsNeverComplete(String ip, String expected) {
+        assertThat(RateLimitFilter.maskIp(ip)).isEqualTo(expected);
     }
 
     @Test

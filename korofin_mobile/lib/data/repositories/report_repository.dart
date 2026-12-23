@@ -44,14 +44,23 @@ class ReportRepository {
   Future<String> exportCsv({
     required DateTime from,
     required DateTime to,
-  }) async {
+  }) =>
+      _downloadCsv('/api/reports/export', from, to);
+
+  /// Libro de todas las cuentas del usuario en el rango, en CSV.
+  Future<String> exportAccountsCsv({
+    required DateTime from,
+    required DateTime to,
+  }) =>
+      _downloadCsv('/api/accounts/export', from, to);
+
+  Future<String> _downloadCsv(String path, DateTime from, DateTime to) async {
     try {
       final response = await _client.dio.get<String>(
-        '/api/reports/export',
+        path,
         queryParameters: <String, dynamic>{
           'from': MovementDraft.isoDate(from),
           'to': MovementDraft.isoDate(to),
-          'format': 'csv',
         },
         // Timeout propio: esta exportación consulta el rango completo de
         // movimientos y serializa el CSV, así que es la operación más pesada
