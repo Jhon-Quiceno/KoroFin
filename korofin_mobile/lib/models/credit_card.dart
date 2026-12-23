@@ -115,7 +115,8 @@ class CardMovement {
       );
 }
 
-enum InstallmentStatus { pending, billed }
+/// `cancelled`: la compra se anuló y la cuota ya no se cobra.
+enum InstallmentStatus { pending, billed, cancelled }
 
 /// Una cuota de un plan: `InstallmentResponse`.
 class Installment {
@@ -140,8 +141,10 @@ class Installment {
         capitalAmount: (json['capitalAmount'] as num).toDouble(),
         interestAmount: (json['interestAmount'] as num).toDouble(),
         dueDate: DateTime.parse(json['dueDate'] as String),
-        status: (json['status'] as String?) == 'BILLED'
-            ? InstallmentStatus.billed
-            : InstallmentStatus.pending,
+        status: switch (json['status'] as String?) {
+          'BILLED' => InstallmentStatus.billed,
+          'CANCELLED' => InstallmentStatus.cancelled,
+          _ => InstallmentStatus.pending,
+        },
       );
 }

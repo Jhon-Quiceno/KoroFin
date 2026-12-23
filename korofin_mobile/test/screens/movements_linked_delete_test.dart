@@ -14,6 +14,7 @@ import 'package:korofin_mobile/theme/app_theme.dart';
 class _Expenses implements ExpenseRepository {
   final List<int> deleted = <int>[];
   final List<int> voided = <int>[];
+  bool goneInBackend = false;
   ApiException? voidError;
 
   @override
@@ -53,7 +54,9 @@ class _Expenses implements ExpenseRepository {
       ),
     ];
     return PageResponse<Movement>(
-        content: items,
+        content: goneInBackend
+            ? items.where((m) => m.id != 2).toList()
+            : items,
         page: 0,
         totalElements: 2,
         totalPages: 1,
@@ -150,6 +153,21 @@ void main() {
 
     expect(find.text('Ya tiene pagos'), findsOneWidget);
     expect(find.text('Enlazado'), findsOneWidget);
+  });
+
+  testWidgets('si no llega respuesta pero sí se anuló, la fila desaparece',
+      (tester) async {
+    await pump(tester);
+    expenses
+      ..goneInBackend = true
+      ..voidError = const ApiException(
+          message: 'Sin respuesta', isNetworkError: true);
+    await swipe(tester, 'Enlazado');
+    await tester.tap(find.text('Anular'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Enlazado'), findsNothing);
+    expect(find.text('Libre'), findsOneWidget);
   });
 
   testWidgets('un gasto sin enlaces sigue borrándose como antes',

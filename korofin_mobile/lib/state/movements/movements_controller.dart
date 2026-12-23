@@ -194,6 +194,11 @@ class MovementsController
       state = AsyncValue<List<Movement>>.data(
         _current.where((Movement m) => m.id != id).toList(growable: false),
       );
+    } on ApiException catch (error) {
+      // Sin respuesta, o ya no existe (404): puede que la anulación sí se haya
+      // hecho, así que manda la lista del backend.
+      if (error.isNetworkError || error.statusCode == 404) ref.invalidateSelf();
+      rethrow;
     } finally {
       ref.invalidate(accountsProvider);
       ref.invalidate(accountDetailProvider);

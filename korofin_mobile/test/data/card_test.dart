@@ -26,6 +26,20 @@ CardRepository _repo(CapturingAdapter a) => CardRepository(
     ApiClient(readAccessToken: () => 't', dio: Dio()..httpClientAdapter = a));
 
 void main() {
+  test('una cuota anulada no se muestra como pendiente', () {
+    InstallmentStatus status(String wire) =>
+        Installment.fromJson(<String, dynamic>{
+          'number': 1,
+          'capitalAmount': 10,
+          'interestAmount': 1,
+          'dueDate': '2026-12-01',
+          'status': wire,
+        }).status;
+    expect(status('CANCELLED'), InstallmentStatus.cancelled);
+    expect(status('BILLED'), InstallmentStatus.billed);
+    expect(status('PENDING'), InstallmentStatus.pending);
+  });
+
   test('CreditCard.fromJson y usageRatio', () {
     final c = CreditCard.fromJson(_cardJson());
     expect(c.franchise, CardFranchise.visa);
