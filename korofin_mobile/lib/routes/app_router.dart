@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../screens/accounts/accounts_screen.dart';
 import '../screens/assistant/assistant_screen.dart';
 import '../screens/auth/biometric_lock_screen.dart';
 import '../screens/auth/login_screen.dart';
@@ -108,6 +109,7 @@ final goRouterProvider = Provider<GoRouter>((ref) {
         path: '/settings/nequi-capture',
         builder: (context, state) => const NequiCapturePermissionScreen(),
       ),
+      GoRoute(path: '/accounts', builder: (context, state) => const AccountsScreen()),
       GoRoute(path: '/categories', builder: (context, state) => const CategoriesScreen()),
       GoRoute(path: '/import-statement', builder: (context, state) => const ImportStatementScreen()),
       GoRoute(path: '/reports', builder: (context, state) => const ReportsScreen()),

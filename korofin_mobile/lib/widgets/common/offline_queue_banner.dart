@@ -14,6 +14,29 @@ import '../cards/glass_card.dart';
 class OfflineQueueBanner extends ConsumerWidget {
   const OfflineQueueBanner({super.key});
 
+  Future<void> _discard(BuildContext context, WidgetRef ref) async {
+    final bool ok = await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: const Text('¿Descartar los pendientes?'),
+            content: const Text(
+                'Hazlo si ya aparecen en Movimientos o si no los necesitas. '
+                'Los que no se hayan guardado se perderán.'),
+            actions: [
+              TextButton(
+                  onPressed: () => Navigator.of(context).pop(false),
+                  child: const Text('Cancelar')),
+              FilledButton(
+                  onPressed: () => Navigator.of(context).pop(true),
+                  child: const Text('Descartar')),
+            ],
+          ),
+        ) ??
+        false;
+    if (!ok) return;
+    await ref.read(offlineQueueControllerProvider.notifier).discardRetained();
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final OfflineQueueState state = ref.watch(offlineQueueControllerProvider);
@@ -50,9 +73,20 @@ class OfflineQueueBanner extends ConsumerWidget {
             Icon(Icons.cloud_off_outlined, size: 18, color: koro.warning),
             const SizedBox(width: AppSpacing.sm),
             Expanded(
-              child: Text(
-                message,
-                style: AppTextStyles.labelSmall(koro.foreground),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    message,
+                    style: AppTextStyles.labelSmall(koro.foreground),
+                  ),
+                  if (state.hasRetained && !state.syncing)
+                    TextButton(
+                      style: TextButton.styleFrom(padding: EdgeInsets.zero),
+                      onPressed: () => _discard(context, ref),
+                      child: const Text('Descartar'),
+                    ),
+                ],
               ),
             ),
             if (state.syncing)

@@ -140,6 +140,66 @@ void main() {
     expect(pending[1].draft.cardId, isNull);
   });
 
+  test('accountId sobrevive a recrear el store, en gasto y en ingreso',
+      () async {
+    final store = openStore();
+    for (final MovementType type in MovementType.values) {
+      await store.enqueue(
+        userId: 1,
+        type: type,
+        draft: MovementDraft(
+            amount: 500, date: DateTime(2026, 9, 1), accountId: 6),
+        createdAt: DateTime(2026, 9, 1),
+      );
+    }
+
+    final List<QueuedMovement> pending = await openStore().pendingFor(1);
+
+    expect(pending.map((m) => m.draft.accountId), <int?>[6, 6]);
+  });
+
+  test('una cola v4 del teléfono migra a v5 sin perder pendientes', () async {
+    // Esquema exacto que dejó instalado la versión anterior de la app.
+    final Database old = await openDatabase(
+      dbPath,
+      version: 4,
+      onCreate: (db, _) => db.execute(
+        'CREATE TABLE pending_movements ('
+        'id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, '
+        'kind TEXT NOT NULL, amount REAL NOT NULL, date TEXT NOT NULL, '
+        'description TEXT, category_id INTEGER, payment_method TEXT, '
+        'created_at TEXT NOT NULL, attempt_count INTEGER NOT NULL DEFAULT 0, '
+        'needs_confirmation INTEGER NOT NULL DEFAULT 0, '
+        'already_sent INTEGER NOT NULL DEFAULT 0, card_id INTEGER, '
+        'installment_count INTEGER, debt_id INTEGER, failure_message TEXT)',
+      ),
+    );
+    await old.insert('pending_movements', <String, Object?>{
+      'user_id': 1,
+      'kind': 'expense',
+      'amount': 900,
+      'date': '2026-09-01',
+      'debt_id': 9,
+      'created_at': '2026-09-01T00:00:00.000',
+    });
+    await old.close();
+
+    final store = openStore();
+    final QueuedMovement kept = (await store.pendingFor(1)).single;
+    expect(kept.draft.amount, 900);
+    expect(kept.draft.debtId, 9);
+    expect(kept.draft.accountId, isNull);
+
+    await store.enqueue(
+      userId: 1,
+      type: MovementType.income,
+      draft:
+          MovementDraft(amount: 1, date: DateTime(2026, 9, 1), accountId: 6),
+      createdAt: DateTime(2026, 9, 1),
+    );
+    expect((await store.pendingFor(1)).last.draft.accountId, 6);
+  });
+
   test('markFailed conserva el mensaje del backend y retiene la entrada',
       () async {
     final store = openStore();
@@ -239,6 +299,18 @@ void main() {
 
     final reopened = openStore();
     expect((await reopened.pendingFor(1)).single.needsConfirmation, isTrue);
+  });
+
+  test('encolar ya retenido persiste la marca', () async {
+    await openStore().enqueue(
+      userId: 1,
+      type: MovementType.expense,
+      draft: draftOf(),
+      createdAt: DateTime(2026, 9, 1),
+      needsConfirmation: true,
+    );
+
+    expect((await openStore().pendingFor(1)).single.needsConfirmation, isTrue);
   });
 
   group('limpieza entre usuarios', () {

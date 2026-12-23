@@ -66,9 +66,9 @@ Riesgo: migración de datos nueva y cambio de contrato; revisión independiente 
 
 ## Fase 3 — Cuentas en la app
 
-- Pestaña/sección **Cuentas** (lista con saldo total, meta con barra de progreso en ahorros).
-- Formularios de gasto e ingreso: selector "Desde la cuenta" / "A la cuenta" (opcional, con la última
-  usada como predeterminada).
+- Sección **Cuentas y ahorros**, con acceso desde Inicio (lista con saldo total, meta con barra de progreso en ahorros).
+- Formularios de gasto e ingreso: selector "Desde la cuenta" / "A la cuenta" (opcional, "Sin cuenta" por
+  defecto: preseleccionar una movería saldo real sin que el usuario lo decida).
 - Traspaso entre cuentas ("Mover a ahorros") y detalle de cuenta con su libro.
 - Regla anti-olvido ya vigente: todo provider con datos de usuario se registra en
   `session_data_providers.dart`.

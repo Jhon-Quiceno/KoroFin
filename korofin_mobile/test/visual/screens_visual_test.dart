@@ -17,6 +17,9 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:korofin_mobile/models/movement.dart';
 import 'package:korofin_mobile/screens/dashboard/dashboard_screen.dart';
 import 'package:korofin_mobile/screens/debts_hub/debt_detail_screen.dart';
+import 'package:korofin_mobile/screens/accounts/account_detail_screen.dart';
+import 'package:korofin_mobile/screens/accounts/account_form_sheet.dart';
+import 'package:korofin_mobile/screens/accounts/accounts_screen.dart';
 import 'package:korofin_mobile/screens/debts_hub/credit_card_detail_screen.dart';
 import 'package:korofin_mobile/screens/debts_hub/debts_hub_screen.dart';
 import 'package:korofin_mobile/screens/debts_hub/new_card_sheet.dart';
@@ -106,6 +109,11 @@ final List<_Shot> _shots = <_Shot>[
       action: (t, a) => _pushOnHub(t, const CreditCardDetailScreen(cardId: 1))),
   const _Shot('assistant', location: '/assistant'),
 
+  const _Shot('accounts', location: '/accounts'),
+  _Shot('account-detail',
+      location: '/debts?tab=0',
+      action: (t, a) => _pushOnHub(t, const AccountDetailScreen(accountId: 2))),
+
   // Pantallas secundarias
   const _Shot('notifications', location: '/notifications'),
   const _Shot('settings', location: '/settings'),
@@ -136,6 +144,10 @@ final List<_Shot> _shots = <_Shot>[
             MovementsScreen,
             (c) => showTransactionForm(c, type: MovementType.income),
           )),
+  _Shot('sheet-new-account',
+      location: '/accounts',
+      action: (t, a) =>
+          _openSheet(t, AccountsScreen, (c) => showAccountForm(c))),
   _Shot('sheet-new-debt',
       location: '/debts?tab=0',
       action: (t, a) =>

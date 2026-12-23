@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../accounts/accounts_controller.dart';
 import '../ai/ai_controller.dart';
 import '../cards/cards_controller.dart';
 import '../categories/categories_controller.dart';
@@ -23,6 +24,8 @@ import '../reports/report_controller.dart';
 /// [sessionIndependentProviders].
 final Map<String, ProviderOrFamily> sessionDataProviders =
     <String, ProviderOrFamily>{
+  'accountsProvider': accountsProvider,
+  'accountDetailProvider': accountDetailProvider,
   'aiUsageProvider': aiUsageProvider,
   'aiProvidersStatusProvider': aiProvidersStatusProvider,
   'latestInsightProvider': latestInsightProvider,
@@ -50,6 +53,7 @@ final Map<String, ProviderOrFamily> sessionDataProviders =
 /// por eso no se reinician con la sesión. Cada exclusión lleva su motivo.
 const Map<String, String> sessionIndependentProviders = <String, String>{
   // Repositorios y derivados: sin estado propio (envuelven el ApiClient).
+  'accountRepositoryProvider': 'repositorio sin estado',
   'authRepositoryProvider': 'repositorio sin estado',
   'statementRepositoryProvider': 'repositorio sin estado',
   'reportRepositoryProvider': 'repositorio sin estado',

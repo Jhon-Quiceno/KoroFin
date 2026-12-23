@@ -44,9 +44,7 @@ Future<void> _addManually(BuildContext context, WidgetRef ref) async {
         await ref.read(movementsProvider(result.type).notifier).add(result.draft);
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(outcome == AddOutcome.queued
-            ? 'Sin conexión: se guardó en el dispositivo y se sincronizará automáticamente.'
-            : 'Movimiento guardado'),
+        content: Text(outcome.message),
       ));
     }
   } on ApiException catch (e) {

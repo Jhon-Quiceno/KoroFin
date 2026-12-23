@@ -404,13 +404,15 @@ class _MovementListState extends ConsumerState<_MovementList> {
                       ),
                       confirmDismiss: (_) {
                         if (movement.isLinked) {
-                          // El backend responde 409 al borrar un gasto
+                          // El backend responde 409 al borrar uno
                           // enlazado: se avisa en vez de ofrecer el borrado.
                           ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text(
-                                  'Está ligado a una deuda/tarjeta; para '
-                                  'borrarlo hazlo desde su detalle'),
+                            SnackBar(
+                              content: Text(movement.isLinkedToAccount
+                                  ? 'No se puede borrar: está ligado a una '
+                                      'cuenta. Corrige su saldo con un ajuste'
+                                  : 'Está ligado a una deuda/tarjeta; para '
+                                      'borrarlo hazlo desde su detalle'),
                             ),
                           );
                           return Future<bool>.value(false);

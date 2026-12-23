@@ -18,11 +18,15 @@ import '../../models/queued_movement.dart';
 /// tests, igual que `LockStore`.
 abstract interface class OfflineQueueStore {
   /// Encola un movimiento y devuelve el id local de la fila creada.
+  ///
+  /// Con [needsConfirmation] nace retenido: el pedido ya había salido y no se
+  /// sabe si el backend lo procesó, así que no debe reenviarse solo.
   Future<int> enqueue({
     required int userId,
     required MovementType type,
     required MovementDraft draft,
     required DateTime createdAt,
+    bool needsConfirmation = false,
   });
 
   /// Movimientos pendientes de [userId], en orden FIFO (el más viejo primero).
@@ -81,7 +85,7 @@ class SqfliteOfflineQueueStore implements OfflineQueueStore {
         path ?? join(await getDatabasesPath(), 'korofin_offline_queue.db');
     final Database db = await openDatabase(
       dbPath,
-      version: 4,
+      version: 5,
       onCreate: (db, version) => db.execute(
         'CREATE TABLE $_table ('
         'id INTEGER PRIMARY KEY AUTOINCREMENT, '
@@ -99,6 +103,7 @@ class SqfliteOfflineQueueStore implements OfflineQueueStore {
         'card_id INTEGER, '
         'installment_count INTEGER, '
         'debt_id INTEGER, '
+        'account_id INTEGER, '
         'failure_message TEXT'
         ')',
       ),
@@ -123,6 +128,9 @@ class SqfliteOfflineQueueStore implements OfflineQueueStore {
           await db
               .execute('ALTER TABLE $_table ADD COLUMN failure_message TEXT');
         }
+        if (oldVersion < 5) {
+          await db.execute('ALTER TABLE $_table ADD COLUMN account_id INTEGER');
+        }
       },
     );
     _db = db;
@@ -135,6 +143,7 @@ class SqfliteOfflineQueueStore implements OfflineQueueStore {
     required MovementType type,
     required MovementDraft draft,
     required DateTime createdAt,
+    bool needsConfirmation = false,
   }) async {
     final Database db = await _open();
     return db.insert(_table, <String, Object?>{
@@ -148,8 +157,10 @@ class SqfliteOfflineQueueStore implements OfflineQueueStore {
       'card_id': draft.cardId,
       'installment_count': draft.installmentCount,
       'debt_id': draft.debtId,
+      'account_id': draft.accountId,
       'created_at': createdAt.toIso8601String(),
       'attempt_count': 0,
+      'needs_confirmation': needsConfirmation ? 1 : 0,
     });
   }
 
@@ -247,6 +258,7 @@ class SqfliteOfflineQueueStore implements OfflineQueueStore {
         cardId: row['card_id'] as int?,
         installmentCount: row['installment_count'] as int?,
         debtId: row['debt_id'] as int?,
+        accountId: row['account_id'] as int?,
       ),
       failureMessage: row['failure_message'] as String?,
       createdAt: DateTime.parse(row['created_at']! as String),
@@ -266,6 +278,7 @@ class InMemoryOfflineQueueStore implements OfflineQueueStore {
     required MovementType type,
     required MovementDraft draft,
     required DateTime createdAt,
+    bool needsConfirmation = false,
   }) async {
     final int id = _nextId++;
     _rows.add(QueuedMovement(
@@ -274,6 +287,7 @@ class InMemoryOfflineQueueStore implements OfflineQueueStore {
       type: type,
       draft: draft,
       createdAt: createdAt,
+      needsConfirmation: needsConfirmation,
     ));
     return id;
   }
