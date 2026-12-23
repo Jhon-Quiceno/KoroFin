@@ -14,6 +14,7 @@ import com.korofin.backend.ai.exception.AiProviderUnavailableException;
 import com.korofin.backend.ai.exception.AiProvidersExhaustedException;
 import com.korofin.backend.card.exception.CardPaymentExceedsBalanceException;
 import com.korofin.backend.card.exception.CardPurchaseOverLimitException;
+import com.korofin.backend.card.exception.CardReversalExceedsBalanceException;
 import com.korofin.backend.card.exception.InstallmentAmountTooLowException;
 import com.korofin.backend.debt.exception.DebtPaymentExceedsBalanceException;
 import com.korofin.backend.expense.exception.DuplicateCategoryException;
@@ -135,6 +136,7 @@ public class GlobalExceptionHandler {
             DebtPaymentExceedsBalanceException.class,
             CardPurchaseOverLimitException.class,
             CardPaymentExceedsBalanceException.class,
+            CardReversalExceedsBalanceException.class,
             InstallmentAmountTooLowException.class,
             InsufficientAccountFundsException.class,
             ArchivedAccountException.class,

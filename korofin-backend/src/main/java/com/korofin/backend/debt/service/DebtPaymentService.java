@@ -3,17 +3,20 @@ package com.korofin.backend.debt.service;
 import com.korofin.backend.debt.dto.DebtPaymentRequest;
 import com.korofin.backend.debt.dto.DebtPaymentResponse;
 import com.korofin.backend.debt.entity.Debt;
+import com.korofin.backend.debt.entity.DebtCharge;
 import com.korofin.backend.debt.entity.DebtPayment;
 import com.korofin.backend.expense.entity.Expense;
 import com.korofin.backend.expense.entity.PaymentMethodType;
 import com.korofin.backend.debt.exception.DebtNotFoundException;
 import com.korofin.backend.debt.exception.DebtPaymentExceedsBalanceException;
 import com.korofin.backend.debt.mapper.DebtPaymentMapper;
+import com.korofin.backend.debt.repository.DebtChargeRepository;
 import com.korofin.backend.debt.repository.DebtPaymentRepository;
 import com.korofin.backend.debt.repository.DebtRepository;
 import com.korofin.backend.expense.repository.ExpenseRepository;
 import com.korofin.backend.user.repository.UserRepository;
 import com.korofin.backend.common.security.SecurityUtils;
+import com.korofin.backend.common.util.LedgerReversal;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -42,6 +45,7 @@ import java.time.LocalDate;
 public class DebtPaymentService {
 
     private final DebtPaymentRepository debtPaymentRepository;
+    private final DebtChargeRepository debtChargeRepository;
     private final DebtRepository debtRepository;
     private final ExpenseRepository expenseRepository;
     private final UserRepository userRepository;
@@ -50,6 +54,7 @@ public class DebtPaymentService {
 
     public DebtPaymentService(
             DebtPaymentRepository debtPaymentRepository,
+            DebtChargeRepository debtChargeRepository,
             DebtRepository debtRepository,
             ExpenseRepository expenseRepository,
             UserRepository userRepository,
@@ -57,6 +62,7 @@ public class DebtPaymentService {
             Clock clock
     ) {
         this.debtPaymentRepository = debtPaymentRepository;
+        this.debtChargeRepository = debtChargeRepository;
         this.debtRepository = debtRepository;
         this.expenseRepository = expenseRepository;
         this.userRepository = userRepository;
@@ -155,6 +161,29 @@ public class DebtPaymentService {
                 mappedResponse.createdAt(),
                 savedExpense.getId()
         );
+    }
+
+    /**
+     * Revierte el abono {@code paymentId} porque su gasto se anuló: devuelve el monto a la deuda y
+     * deja un cargo compensatorio con la fecha del abono. El abono original no se toca.
+     *
+     * <p>No valida propiedad: {@code ExpenseService#voidExpense} ya resolvió el gasto por usuario en
+     * esta misma transacción.
+     */
+    @Transactional
+    public void reversePayment(Long paymentId) {
+        DebtPayment original = debtPaymentRepository.findById(paymentId)
+                .orElseThrow(DebtNotFoundException::new);
+        Debt debt = original.getDebt();
+        if (debtRepository.incrementRemainingAmount(debt.getId(), original.getAmount()) == 0) {
+            throw new DebtNotFoundException();
+        }
+        DebtCharge charge = new DebtCharge();
+        charge.setDebt(debt);
+        charge.setAmount(original.getAmount());
+        charge.setChargeDate(original.getPaymentDate());
+        charge.setDescription(LedgerReversal.describe(original.getNote()));
+        debtChargeRepository.save(charge);
     }
 
     private Debt findOwnedDebt(Long debtId, Long userId) {

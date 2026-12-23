@@ -1,9 +1,11 @@
 package com.korofin.backend.card.repository;
 
 import com.korofin.backend.card.entity.CreditCard;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -26,6 +28,16 @@ public interface CreditCardRepository extends JpaRepository<CreditCard, Long> {
     Optional<CreditCard> findByIdAndUser_Id(Long id, Long userId);
 
     Page<CreditCard> findAllByUser_Id(Long userId, Pageable pageable);
+
+    /**
+     * Bloquea la fila de la tarjeta hasta el fin de la transacción. La anulación de una compra lo
+     * necesita para leer el interés ya facturado sin que un cierre de ciclo concurrente (que también
+     * toma esta fila primero, en {@link #markCutoffClosed}) lo cambie entre la lectura y el
+     * descuento.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT c FROM CreditCard c WHERE c.id = :id")
+    Optional<CreditCard> findByIdForUpdate(@Param("id") Long id);
 
     /**
      * Incrementa {@code currentBalance} de forma atómica, únicamente si el saldo resultante no

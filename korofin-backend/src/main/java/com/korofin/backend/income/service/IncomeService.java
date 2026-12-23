@@ -126,9 +126,30 @@ public class IncomeService {
         incomeRepository.delete(income);
     }
 
+    /**
+     * Anula el ingreso: lo borra y, si entró a una cuenta, retira ese dinero con un asiento inverso
+     * en la misma transacción. Se rechaza si el dinero ya se gastó.
+     */
+    @Transactional
+    public void voidIncome(Long incomeId) {
+        Long userId = SecurityUtils.getCurrentUserId();
+        AccountMovement deposit = findOwnedIncome(incomeId, userId).getAccountMovement();
+
+        if (incomeRepository.deleteOwned(incomeId, userId) == 0) {
+            throw incomeNotFound();
+        }
+        if (deposit != null) {
+            accountMovementService.reverseMovement(userId, deposit.getId());
+        }
+    }
+
     private Income findOwnedIncome(Long incomeId, Long userId) {
         return incomeRepository.findByIdAndUser_Id(incomeId, userId)
-                .orElseThrow(() -> new ResourceNotFoundException("Ingreso no encontrado"));
+                .orElseThrow(this::incomeNotFound);
+    }
+
+    private ResourceNotFoundException incomeNotFound() {
+        return new ResourceNotFoundException("Ingreso no encontrado");
     }
 
     private Category resolveOwnedCategory(Long categoryId, Long userId) {

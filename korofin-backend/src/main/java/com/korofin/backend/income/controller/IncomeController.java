@@ -60,4 +60,11 @@ public class IncomeController {
         incomeService.deleteIncome(incomeId);
         return ResponseEntity.noContent().build();
     }
+
+    /** Anula: borra el ingreso y revierte el saldo de la cuenta al que esté ligado. */
+    @PostMapping("/{id}/void")
+    public ResponseEntity<Void> voidIncome(@PathVariable("id") Long incomeId) {
+        incomeService.voidIncome(incomeId);
+        return ResponseEntity.noContent().build();
+    }
 }

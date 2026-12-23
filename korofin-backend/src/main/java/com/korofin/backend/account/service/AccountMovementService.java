@@ -14,6 +14,7 @@ import com.korofin.backend.account.mapper.AccountMovementMapper;
 import com.korofin.backend.account.repository.AccountMovementRepository;
 import com.korofin.backend.account.repository.AccountRepository;
 import com.korofin.backend.common.security.SecurityUtils;
+import com.korofin.backend.common.util.LedgerReversal;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -145,6 +146,22 @@ public class AccountMovementService {
     public AccountMovement registerDeposit(
             Long userId, Long accountId, BigDecimal amount, LocalDate date, String description) {
         return applyMovement(userId, accountId, AccountMovementType.DEPOSIT, amount, date, description, null);
+    }
+
+    /**
+     * Revierte el retiro o depósito {@code movementId} porque su gasto o ingreso se anuló, con un
+     * asiento inverso de la misma fecha: así ambos se compensan dentro del mismo mes. Se rechaza si
+     * la cuenta está archivada o si el dinero de un depósito ya se gastó.
+     */
+    @Transactional
+    public void reverseMovement(Long userId, Long movementId) {
+        AccountMovement original = accountMovementRepository.findById(movementId)
+                .orElseThrow(AccountNotFoundException::new);
+        AccountMovementType inverse = original.getType().isCredit()
+                ? AccountMovementType.REVERSAL_OUT
+                : AccountMovementType.REVERSAL_IN;
+        applyMovement(userId, original.getAccount().getId(), inverse, original.getAmount(),
+                original.getDate(), LedgerReversal.describe(original.getDescription()), null);
     }
 
     /** Saldo inicial de una cuenta recién creada: un ajuste de entrada, no un campo editable. */

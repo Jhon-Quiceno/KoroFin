@@ -66,4 +66,11 @@ public class ExpenseController {
         expenseService.deleteExpense(expenseId);
         return ResponseEntity.noContent().build();
     }
+
+    /** Anula: borra el gasto y revierte el saldo de la cuenta, deuda o tarjeta al que esté ligado. */
+    @PostMapping("/{id}/void")
+    public ResponseEntity<Void> voidExpense(@PathVariable("id") Long expenseId) {
+        expenseService.voidExpense(expenseId);
+        return ResponseEntity.noContent().build();
+    }
 }
