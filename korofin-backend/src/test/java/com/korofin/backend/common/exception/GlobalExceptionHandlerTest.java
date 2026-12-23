@@ -1,6 +1,11 @@
 package com.korofin.backend.common.exception;
 
+import com.korofin.backend.account.exception.AccountNotEmptyException;
+import com.korofin.backend.account.exception.AccountNotFoundException;
+import com.korofin.backend.account.exception.ArchivedAccountException;
+import com.korofin.backend.account.exception.InsufficientAccountFundsException;
 import com.korofin.backend.expense.exception.DuplicateCategoryException;
+import com.korofin.backend.income.exception.LinkedIncomeModificationException;
 import com.korofin.backend.expense.exception.LinkedExpenseModificationException;
 import com.korofin.backend.integration.exception.TelegramChatNotLinkedException;
 import com.korofin.backend.integration.exception.TelegramImplausibleMovementException;
@@ -197,5 +202,48 @@ class GlobalExceptionHandlerTest {
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
         assertThat(response.getBody()).isNotNull();
         assertThat(response.getBody().message()).isEqualTo("Error interno del servidor");
+    }
+
+    @Test
+    void handleLedgerBusinessRuleReturns400ForTheAccountLedgerRules() {
+        Mockito.when(request.getRequestURI()).thenReturn("/api/accounts/1/adjustments");
+
+        Stream.of(
+                new InsufficientAccountFundsException(),
+                new ArchivedAccountException(),
+                new AccountNotEmptyException()
+        ).forEach(ex -> {
+            ResponseEntity<ErrorResponse> response = handler.handleLedgerBusinessRule(ex, request);
+
+            assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+            assertThat(response.getBody()).isNotNull();
+            assertThat(response.getBody().status()).isEqualTo(400);
+            assertThat(response.getBody().message()).isEqualTo(ex.getMessage());
+        });
+    }
+
+    @Test
+    void handleNotFoundReturns404ForAnAccountNotFound() {
+        Mockito.when(request.getRequestURI()).thenReturn("/api/accounts/99");
+
+        ResponseEntity<ErrorResponse> response = handler.handleNotFound(new AccountNotFoundException(), request);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(response.getBody()).isNotNull();
+        assertThat(response.getBody().message()).isEqualTo("Cuenta no encontrada");
+    }
+
+    @Test
+    void handleLinkedIncomeModificationReturns409WithTheExceptionMessage() {
+        Mockito.when(request.getRequestURI()).thenReturn("/api/incomes/5");
+
+        ResponseEntity<ErrorResponse> response = handler.handleLinkedIncomeModification(
+                new LinkedIncomeModificationException(), request);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(response.getBody()).isNotNull();
+        assertThat(response.getBody().status()).isEqualTo(409);
+        assertThat(response.getBody().path()).isEqualTo("/api/incomes/5");
+        assertThat(response.getBody().message()).isEqualTo(new LinkedIncomeModificationException().getMessage());
     }
 }

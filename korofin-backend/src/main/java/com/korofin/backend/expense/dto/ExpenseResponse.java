@@ -17,6 +17,7 @@ import java.time.LocalDate;
  * @param categoryName  nombre de la categoría asociada, o {@code null} si no está clasificado
  * @param debtPaymentId abono a deuda enlazado a este gasto, o {@code null} si no lo hay
  * @param cardMovementId movimiento de tarjeta enlazado a este gasto, o {@code null} si no lo hay
+ * @param accountMovementId retiro de cuenta enlazado a este gasto, o {@code null} si no lo hay
  */
 public record ExpenseResponse(
         Long id,
@@ -27,10 +28,27 @@ public record ExpenseResponse(
         Long categoryId,
         String categoryName,
         Long debtPaymentId,
-        Long cardMovementId
+        Long cardMovementId,
+        Long accountMovementId
 ) {
 
-    /** Respuesta de un gasto sin vínculos (sin abono ni movimiento de tarjeta). */
+    /** Respuesta de la fase 1 (sin cuenta): con el abono o el movimiento de tarjeta enlazados, si los hay. */
+    public ExpenseResponse(
+            Long id,
+            BigDecimal amount,
+            String description,
+            LocalDate date,
+            PaymentMethodType paymentMethod,
+            Long categoryId,
+            String categoryName,
+            Long debtPaymentId,
+            Long cardMovementId
+    ) {
+        this(id, amount, description, date, paymentMethod, categoryId, categoryName,
+                debtPaymentId, cardMovementId, null);
+    }
+
+    /** Respuesta de un gasto sin vínculos (sin abono, movimiento de tarjeta ni cuenta). */
     public ExpenseResponse(
             Long id,
             BigDecimal amount,
@@ -40,6 +58,6 @@ public record ExpenseResponse(
             Long categoryId,
             String categoryName
     ) {
-        this(id, amount, description, date, paymentMethod, categoryId, categoryName, null, null);
+        this(id, amount, description, date, paymentMethod, categoryId, categoryName, null, null, null);
     }
 }

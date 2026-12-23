@@ -1,9 +1,13 @@
 package com.korofin.backend.income.service;
 
+import com.korofin.backend.account.entity.AccountMovement;
+import com.korofin.backend.account.exception.AccountNotFoundException;
+import com.korofin.backend.account.service.AccountMovementService;
 import com.korofin.backend.income.dto.IncomeRequest;
 import com.korofin.backend.income.dto.IncomeResponse;
 import com.korofin.backend.expense.entity.Category;
 import com.korofin.backend.income.entity.Income;
+import com.korofin.backend.income.exception.LinkedIncomeModificationException;
 import com.korofin.backend.user.entity.User;
 import com.korofin.backend.common.exception.ResourceNotFoundException;
 import com.korofin.backend.income.mapper.IncomeMapper;
@@ -31,6 +35,10 @@ import java.util.List;
 import java.util.Optional;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -48,6 +56,9 @@ class IncomeServiceTest {
 
     @Mock
     private IncomeMapper incomeMapper;
+
+    @Mock
+    private AccountMovementService accountMovementService;
 
     @InjectMocks
     private IncomeService incomeService;
@@ -193,6 +204,155 @@ class IncomeServiceTest {
 
         Assertions.assertEquals(88L, response.id());
         Assertions.assertEquals(9L, mappedIncome.getUser().getId());
+    }
+
+    // --- Fase 2: vinculo ingreso <-> cuenta ------------------------------------------------
+
+    @Test
+    void createIncomeWithAccountIdLinksTheDepositToTheSameIncome() {
+        IncomeRequest request = new IncomeRequest(
+                BigDecimal.valueOf(2500000), "Salario", LocalDate.of(2026, 6, 5), null, 12L);
+        Income mapped = new Income();
+        Income saved = new Income();
+        saved.setId(30L);
+        saved.setAmount(BigDecimal.valueOf(2500000));
+        saved.setDate(LocalDate.of(2026, 6, 5));
+        saved.setDescription("Salario");
+        AccountMovement deposit = new AccountMovement();
+        deposit.setId(88L);
+
+        when(incomeMapper.toEntity(request)).thenReturn(mapped);
+        when(userRepository.getReferenceById(1L)).thenReturn(buildUser(1L));
+        when(incomeRepository.save(any(Income.class))).thenReturn(saved);
+        when(accountMovementService.registerDeposit(
+                1L, 12L, BigDecimal.valueOf(2500000), LocalDate.of(2026, 6, 5), "Salario")).thenReturn(deposit);
+        when(incomeMapper.toResponse(saved)).thenReturn(new IncomeResponse(
+                30L, BigDecimal.valueOf(2500000), "Salario", LocalDate.of(2026, 6, 5), null, null, 88L));
+
+        IncomeResponse response = incomeService.createIncome(1L, request);
+
+        // El deposito se enlaza al MISMO ingreso; el ingreso se guarda de nuevo con el vinculo.
+        Assertions.assertSame(deposit, saved.getAccountMovement());
+        verify(incomeRepository, times(2)).save(any(Income.class));
+        Assertions.assertEquals(88L, response.accountMovementId());
+    }
+
+    @Test
+    void createIncomeRejectedByTheAccountServiceKeepsTheExceptionAndSavesNoLink() {
+        IncomeRequest request = new IncomeRequest(
+                BigDecimal.valueOf(100), "x", LocalDate.of(2026, 6, 5), null, 99L);
+        Income mapped = new Income();
+        Income saved = new Income();
+        saved.setId(31L);
+
+        when(incomeMapper.toEntity(request)).thenReturn(mapped);
+        when(userRepository.getReferenceById(1L)).thenReturn(buildUser(1L));
+        when(incomeRepository.save(mapped)).thenReturn(saved);
+        when(accountMovementService.registerDeposit(eq(1L), eq(99L), any(), any(), any()))
+                .thenThrow(new AccountNotFoundException());
+
+        Assertions.assertThrows(AccountNotFoundException.class, () -> incomeService.createIncome(1L, request));
+
+        verify(incomeRepository, times(1)).save(any(Income.class));
+    }
+
+    @Test
+    void createIncomeWithoutAccountIdNeverTouchesTheAccountService() {
+        IncomeRequest request = new IncomeRequest(BigDecimal.valueOf(500), "Bono", LocalDate.now(), null);
+        Income saved = new Income();
+        saved.setId(32L);
+        when(incomeMapper.toEntity(request)).thenReturn(new Income());
+        when(userRepository.getReferenceById(1L)).thenReturn(buildUser(1L));
+        when(incomeRepository.save(any(Income.class))).thenReturn(saved);
+        when(incomeMapper.toResponse(saved)).thenReturn(
+                new IncomeResponse(32L, BigDecimal.valueOf(500), "Bono", LocalDate.now(), null, null));
+
+        incomeService.createIncome(1L, request);
+
+        verifyNoInteractions(accountMovementService);
+        verify(incomeRepository, times(1)).save(any(Income.class));
+    }
+
+    @Test
+    void updateAccountLinkedIncomeRejectsAmountChange() {
+        setAuthenticatedUser(1L);
+        Income linked = linkedIncome();
+        when(incomeRepository.findByIdAndUser_Id(5L, 1L)).thenReturn(Optional.of(linked));
+
+        Assertions.assertThrows(LinkedIncomeModificationException.class, () -> incomeService.updateIncome(
+                5L, new IncomeRequest(new BigDecimal("999"), "x", linked.getDate(), null)));
+
+        verify(incomeMapper, never()).updateEntityFromRequest(any(), any());
+        verify(incomeRepository, never()).save(any());
+    }
+
+    @Test
+    void updateAccountLinkedIncomeRejectsDateChange() {
+        setAuthenticatedUser(1L);
+        Income linked = linkedIncome();
+        when(incomeRepository.findByIdAndUser_Id(5L, 1L)).thenReturn(Optional.of(linked));
+
+        Assertions.assertThrows(LinkedIncomeModificationException.class, () -> incomeService.updateIncome(
+                5L, new IncomeRequest(new BigDecimal("1000"), "x", linked.getDate().plusDays(1), null)));
+
+        verify(incomeRepository, never()).save(any());
+    }
+
+    /** Descripcion y categoria siguen editables; 1000.00 y 1000 son el mismo monto; accountId del PUT se ignora. */
+    @Test
+    void updateAccountLinkedIncomeAllowsDescriptionAndCategoryAndIgnoresAccountId() {
+        setAuthenticatedUser(1L);
+        Income linked = linkedIncome();
+        Category category = new Category();
+        category.setId(4L);
+        IncomeRequest request = new IncomeRequest(
+                new BigDecimal("1000.00"), "Nueva", linked.getDate(), 4L, 99L);
+        when(incomeRepository.findByIdAndUser_Id(5L, 1L)).thenReturn(Optional.of(linked));
+        when(categoryRepository.findByIdAndUser_Id(4L, 1L)).thenReturn(Optional.of(category));
+        when(incomeRepository.save(linked)).thenReturn(linked);
+        when(incomeMapper.toResponse(linked)).thenReturn(new IncomeResponse(
+                5L, new BigDecimal("1000"), "Nueva", linked.getDate(), 4L, null, 70L));
+
+        IncomeResponse response = incomeService.updateIncome(5L, request);
+
+        verify(incomeMapper).updateEntityFromRequest(request, linked);
+        Assertions.assertSame(category, linked.getCategory());
+        Assertions.assertEquals(70L, response.accountMovementId());
+        verifyNoInteractions(accountMovementService);
+    }
+
+    @Test
+    void deleteAccountLinkedIncomeIsRejected() {
+        setAuthenticatedUser(1L);
+        Income linked = linkedIncome();
+        when(incomeRepository.findByIdAndUser_Id(5L, 1L)).thenReturn(Optional.of(linked));
+
+        Assertions.assertThrows(LinkedIncomeModificationException.class, () -> incomeService.deleteIncome(5L));
+
+        verify(incomeRepository, never()).delete(any(Income.class));
+    }
+
+    @Test
+    void deleteUnlinkedIncomeStillWorks() {
+        setAuthenticatedUser(1L);
+        Income manual = new Income();
+        manual.setId(5L);
+        when(incomeRepository.findByIdAndUser_Id(5L, 1L)).thenReturn(Optional.of(manual));
+
+        incomeService.deleteIncome(5L);
+
+        verify(incomeRepository).delete(manual);
+    }
+
+    private Income linkedIncome() {
+        Income income = new Income();
+        income.setId(5L);
+        income.setAmount(new BigDecimal("1000"));
+        income.setDate(LocalDate.of(2026, 6, 1));
+        AccountMovement movement = new AccountMovement();
+        movement.setId(70L);
+        income.setAccountMovement(movement);
+        return income;
     }
 
     private void setAuthenticatedUser(Long userId) {

@@ -174,6 +174,55 @@ class ExpenseControllerTest {
     }
 
     @Test
+    void createExpenseWithAccountIdPassesItToTheServiceAndExposesTheAccountMovementId() throws Exception {
+        ExpenseRequest request = new ExpenseRequest(
+                BigDecimal.valueOf(45000), "Mercado", LocalDate.of(2026, 6, 5), PaymentMethodType.DEBIT_CARD, null,
+                null, null, null, 12L
+        );
+        when(expenseService.createExpense(any(ExpenseRequest.class))).thenReturn(new ExpenseResponse(
+                1L, BigDecimal.valueOf(45000), "Mercado", LocalDate.of(2026, 6, 5), PaymentMethodType.DEBIT_CARD,
+                null, null, null, null, 77L));
+
+        mockMvc.perform(post("/api/expenses")
+                        .header("Authorization", AUTH_HEADER)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.accountMovementId").value(77L))
+                .andExpect(jsonPath("$.cardMovementId").doesNotExist())
+                .andExpect(jsonPath("$.debtPaymentId").doesNotExist());
+
+        org.mockito.ArgumentCaptor<ExpenseRequest> captor = org.mockito.ArgumentCaptor.forClass(ExpenseRequest.class);
+        org.mockito.Mockito.verify(expenseService).createExpense(captor.capture());
+        org.assertj.core.api.Assertions.assertThat(captor.getValue().accountId()).isEqualTo(12L);
+    }
+
+    @Test
+    void createExpenseReturns400WhenTheAccountHasNoFunds() throws Exception {
+        when(expenseService.createExpense(any(ExpenseRequest.class)))
+                .thenThrow(new com.korofin.backend.account.exception.InsufficientAccountFundsException());
+
+        mockMvc.perform(post("/api/expenses")
+                        .header("Authorization", AUTH_HEADER)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"amount\": 999999, \"date\": \"2026-06-05\", \"paymentMethod\": \"CASH\", \"accountId\": 12}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("La cuenta no tiene saldo suficiente para este movimiento"));
+    }
+
+    @Test
+    void createExpenseReturns404WhenTheAccountBelongsToAnotherUser() throws Exception {
+        when(expenseService.createExpense(any(ExpenseRequest.class)))
+                .thenThrow(new com.korofin.backend.account.exception.AccountNotFoundException());
+
+        mockMvc.perform(post("/api/expenses")
+                        .header("Authorization", AUTH_HEADER)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"amount\": 100, \"date\": \"2026-06-05\", \"paymentMethod\": \"CASH\", \"accountId\": 99}"))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
     void createExpenseReturns400WhenInstallmentCountIsLessThanTwo() throws Exception {
         ExpenseRequest request = new ExpenseRequest(
                 BigDecimal.valueOf(300000), "TV", LocalDate.of(2026, 6, 5), PaymentMethodType.CREDIT_CARD, null,
