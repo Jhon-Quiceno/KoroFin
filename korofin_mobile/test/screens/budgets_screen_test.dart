@@ -68,8 +68,12 @@ void main() {
     expect(_budget(800).level, BudgetLevel.warning);
     expect(_budget(999.99).level, BudgetLevel.warning);
     expect(_budget(1000).level, BudgetLevel.exceeded);
-    // 57/100 en coma flotante da 56,99…: el porcentaje no debe perder un punto.
-    expect(_budget(57, limit: 100).percent, 57);
+    // Ningún porcentaje exacto debe perder un punto por coma flotante.
+    for (int cents = 1; cents <= 20000; cents += 7) {
+      final double limit = cents / 100 * 5;
+      expect(_budget(cents / 100 * 4, limit: limit).percent, 80,
+          reason: '$cents');
+    }
     expect(_budget(1300).remaining, -300);
   });
 

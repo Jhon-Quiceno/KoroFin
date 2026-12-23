@@ -17,8 +17,11 @@ class Budget {
   double get usage => monthlyAmount <= 0 ? 0 : spent / monthlyAmount;
 
   /// Porcentaje entero gastado, redondeado hacia abajo como en los avisos.
-  int get percent =>
-      monthlyAmount <= 0 ? 0 : (spent * 100 / monthlyAmount).floor();
+  /// Se calcula en centavos enteros para no perder un punto por coma flotante.
+  int get percent {
+    final int limit = (monthlyAmount * 100).round();
+    return limit <= 0 ? 0 : (spent * 100).round() * 100 ~/ limit;
+  }
 
   /// Lo que queda por gastar; negativo si se superó.
   double get remaining => monthlyAmount - spent;
