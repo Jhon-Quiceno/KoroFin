@@ -1,5 +1,8 @@
 package com.korofin.backend.common.exception;
 
+import com.korofin.backend.account.exception.AccountNotEmptyException;
+import com.korofin.backend.account.exception.ArchivedAccountException;
+import com.korofin.backend.account.exception.InsufficientAccountFundsException;
 import com.korofin.backend.ai.exception.AiMessageQuotaExceededException;
 import com.korofin.backend.ai.exception.AiProviderAuthException;
 import com.korofin.backend.ai.exception.AiProviderException;
@@ -15,6 +18,7 @@ import com.korofin.backend.card.exception.InstallmentAmountTooLowException;
 import com.korofin.backend.debt.exception.DebtPaymentExceedsBalanceException;
 import com.korofin.backend.expense.exception.DuplicateCategoryException;
 import com.korofin.backend.expense.exception.LinkedExpenseModificationException;
+import com.korofin.backend.income.exception.LinkedIncomeModificationException;
 import com.korofin.backend.integration.exception.TelegramImplausibleMovementException;
 import com.korofin.backend.integration.exception.TelegramInvalidLinkCodeException;
 import com.korofin.backend.integration.exception.TelegramRateLimitExceededException;
@@ -90,6 +94,14 @@ public class GlobalExceptionHandler {
         return buildErrorResponse(HttpStatus.CONFLICT, ex.getMessage(), request.getRequestURI());
     }
 
+    @ExceptionHandler(LinkedIncomeModificationException.class)
+    public ResponseEntity<ErrorResponse> handleLinkedIncomeModification(
+            LinkedIncomeModificationException ex,
+            HttpServletRequest request
+    ) {
+        return buildErrorResponse(HttpStatus.CONFLICT, ex.getMessage(), request.getRequestURI());
+    }
+
     @ExceptionHandler(InvalidCredentialsException.class)
     public ResponseEntity<ErrorResponse> handleInvalidCredentials(
             InvalidCredentialsException ex,
@@ -111,18 +123,22 @@ public class GlobalExceptionHandler {
     }
 
     /**
-     * Reglas de negocio de los dominios {@code debt} y {@code card} que el cliente violó con un
-     * request por lo demás bien formado: abono mayor al saldo de la deuda, compra que supera el
-     * cupo de la tarjeta, pago mayor al saldo de la tarjeta, o compra diferida cuyo monto es
-     * demasiado bajo para la cantidad de cuotas. Todas son {@code 400}, no {@code 409}: no hay un
-     * conflicto de estado que el cliente pueda resolver reintentando, el dato enviado no es
-     * aceptable.
+     * Reglas de negocio de los dominios {@code debt}, {@code card} y {@code account} que el cliente
+     * violó con un request por lo demás bien formado: abono mayor al saldo de la deuda, compra que
+     * supera el cupo de la tarjeta, pago mayor al saldo de la tarjeta, compra diferida cuyo monto es
+     * demasiado bajo para la cantidad de cuotas, movimiento que supera el saldo de una cuenta,
+     * movimiento en una cuenta archivada, o archivar una cuenta con saldo. Todas son {@code 400},
+     * no {@code 409}: no hay un conflicto de estado que el cliente pueda resolver reintentando, el
+     * dato enviado no es aceptable.
      */
     @ExceptionHandler({
             DebtPaymentExceedsBalanceException.class,
             CardPurchaseOverLimitException.class,
             CardPaymentExceedsBalanceException.class,
-            InstallmentAmountTooLowException.class
+            InstallmentAmountTooLowException.class,
+            InsufficientAccountFundsException.class,
+            ArchivedAccountException.class,
+            AccountNotEmptyException.class
     })
     public ResponseEntity<ErrorResponse> handleLedgerBusinessRule(
             RuntimeException ex,

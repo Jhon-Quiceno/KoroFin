@@ -1,5 +1,6 @@
 package com.korofin.backend.income.mapper;
 
+import com.korofin.backend.account.entity.AccountMovement;
 import com.korofin.backend.income.dto.IncomeRequest;
 import com.korofin.backend.income.dto.IncomeResponse;
 import com.korofin.backend.expense.entity.Category;
@@ -80,5 +81,45 @@ class IncomeMapperTest {
         assertThat(income.getAmount()).isEqualTo(new BigDecimal("200"));
         assertThat(income.getDescription()).isEqualTo("Actualizado");
         assertThat(income.getCategory()).isEqualTo(existingCategory);
+    }
+
+    @Test
+    void toResponseExposesAccountMovementIdWhenLinkedToAnAccount() {
+        AccountMovement movement = new AccountMovement();
+        movement.setId(88L);
+        Income income = new Income();
+        income.setId(1L);
+        income.setAmount(new BigDecimal("1000"));
+        income.setDate(LocalDate.of(2026, 1, 10));
+        income.setAccountMovement(movement);
+
+        IncomeResponse response = mapper.toResponse(income);
+
+        assertThat(response.accountMovementId()).isEqualTo(88L);
+    }
+
+    @Test
+    void toResponseLeavesAccountMovementIdNullWhenNotLinked() {
+        Income income = new Income();
+        income.setId(1L);
+        income.setAmount(new BigDecimal("1000"));
+        income.setDate(LocalDate.of(2026, 1, 10));
+
+        assertThat(mapper.toResponse(income).accountMovementId()).isNull();
+    }
+
+    @Test
+    void toEntityAndUpdateNeverSetTheAccountMovementFromTheRequest() {
+        IncomeRequest request = new IncomeRequest(
+                new BigDecimal("1000"), "x", LocalDate.of(2026, 1, 10), null, 12L);
+        AccountMovement existing = new AccountMovement();
+        existing.setId(88L);
+        Income income = new Income();
+        income.setAccountMovement(existing);
+
+        mapper.updateEntityFromRequest(request, income);
+
+        assertThat(mapper.toEntity(request).getAccountMovement()).isNull();
+        assertThat(income.getAccountMovement()).isSameAs(existing);
     }
 }

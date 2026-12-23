@@ -1,5 +1,6 @@
 package com.korofin.backend.expense.entity;
 
+import com.korofin.backend.account.entity.AccountMovement;
 import com.korofin.backend.card.entity.CardMovement;
 import com.korofin.backend.debt.entity.DebtPayment;
 import com.korofin.backend.recurringpayment.entity.RecurringPayment;
@@ -93,6 +94,16 @@ public class Expense {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "card_movement_id")
     private CardMovement cardMovement;
+
+    /**
+     * Retiro de cuenta ({@code WITHDRAWAL}) enlazado a este gasto, o {@code null} si el gasto no se
+     * pagó desde una cuenta. A diferencia de las otras vías, lo asigna {@code ExpenseService} al
+     * crear el gasto con {@code accountId}: el gasto y el asiento son el mismo dinero. FK
+     * {@code ON DELETE SET NULL} (ver {@code V10__create_accounts.sql}).
+     */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "account_movement_id")
+    private AccountMovement accountMovement;
 
     /** Pago recurrente que generó este gasto, o {@code null} si el gasto se registró a mano. */
     @ManyToOne(fetch = FetchType.LAZY)

@@ -117,6 +117,73 @@ class IncomeControllerTest {
     }
 
     @Test
+    void createIncomeWithAccountIdPassesItToTheServiceAndExposesTheAccountMovementId() throws Exception {
+        IncomeRequest request = new IncomeRequest(
+                BigDecimal.valueOf(2500000), "Salario", LocalDate.of(2026, 6, 5), null, 12L);
+        when(incomeService.createIncome(any(IncomeRequest.class))).thenReturn(new IncomeResponse(
+                1L, BigDecimal.valueOf(2500000), "Salario", LocalDate.of(2026, 6, 5), null, null, 88L));
+
+        mockMvc.perform(post("/api/incomes")
+                        .header("Authorization", AUTH_HEADER)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.accountMovementId").value(88L));
+
+        org.mockito.ArgumentCaptor<IncomeRequest> captor = org.mockito.ArgumentCaptor.forClass(IncomeRequest.class);
+        org.mockito.Mockito.verify(incomeService).createIncome(captor.capture());
+        org.assertj.core.api.Assertions.assertThat(captor.getValue().accountId()).isEqualTo(12L);
+    }
+
+    @Test
+    void createIncomeReturns404WhenTheAccountBelongsToAnotherUser() throws Exception {
+        when(incomeService.createIncome(any(IncomeRequest.class)))
+                .thenThrow(new com.korofin.backend.account.exception.AccountNotFoundException());
+
+        mockMvc.perform(post("/api/incomes")
+                        .header("Authorization", AUTH_HEADER)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"amount\": 100, \"date\": \"2026-06-05\", \"accountId\": 99}"))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void createIncomeReturns400WhenTheAccountIsArchived() throws Exception {
+        when(incomeService.createIncome(any(IncomeRequest.class)))
+                .thenThrow(new com.korofin.backend.account.exception.ArchivedAccountException());
+
+        mockMvc.perform(post("/api/incomes")
+                        .header("Authorization", AUTH_HEADER)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"amount\": 100, \"date\": \"2026-06-05\", \"accountId\": 12}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("La cuenta está archivada y no admite movimientos"));
+    }
+
+    @Test
+    void updateIncomeReturns409WhenChangingLockedFieldsOfAnAccountLinkedIncome() throws Exception {
+        when(incomeService.updateIncome(org.mockito.ArgumentMatchers.eq(1L), any(IncomeRequest.class)))
+                .thenThrow(new com.korofin.backend.income.exception.LinkedIncomeModificationException());
+
+        mockMvc.perform(put("/api/incomes/1")
+                        .header("Authorization", AUTH_HEADER)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"amount\": 999, \"date\": \"2026-06-05\"}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value(
+                        "Este ingreso está enlazado a una cuenta: no se puede borrar ni cambiar su monto o fecha"));
+    }
+
+    @Test
+    void deleteIncomeReturns409WhenTheIncomeIsAccountLinked() throws Exception {
+        org.mockito.Mockito.doThrow(new com.korofin.backend.income.exception.LinkedIncomeModificationException())
+                .when(incomeService).deleteIncome(1L);
+
+        mockMvc.perform(delete("/api/incomes/1").header("Authorization", AUTH_HEADER))
+                .andExpect(status().isConflict());
+    }
+
+    @Test
     void createIncomeReturns400WhenAmountIsNegative() throws Exception {
         IncomeRequest request = new IncomeRequest(
                 BigDecimal.valueOf(-10), "Sueldo mensual", LocalDate.of(2026, 6, 5), null
