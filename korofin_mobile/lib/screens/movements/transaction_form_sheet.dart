@@ -143,6 +143,13 @@ class _TransactionFormSheetState extends ConsumerState<_TransactionFormSheet> {
     super.initState();
     _categoryId = widget.initial?.categoryId;
     _categoryName = widget.initial?.categoryName;
+    // El formulario compara contra el saldo: si ya estaba en memoria puede
+    // estar viejo, así que se pide de nuevo al abrir.
+    if (widget.allowLinks && ref.exists(accountsProvider)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) ref.invalidate(accountsProvider);
+      });
+    }
   }
 
   @override

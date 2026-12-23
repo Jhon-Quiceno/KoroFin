@@ -15,9 +15,24 @@ import '../debts/debts_controller.dart';
 import '../offline_queue/offline_queue_controller.dart';
 import '../offline_queue/offline_queue_repository_provider.dart';
 
-/// Resultado de [MovementsController.add]: se creó contra el backend, o (sin
-/// conexión) quedó encolado localmente para sincronizar después.
-enum AddOutcome { created, queued }
+/// Resultado de [MovementsController.add], con el texto para el usuario.
+enum AddOutcome {
+  /// Se creó contra el backend.
+  created('Movimiento guardado'),
+
+  /// Sin conexión: quedó en el dispositivo y se sincroniza solo.
+  queued('Sin conexión: se guardó en el dispositivo y se sincronizará '
+      'automáticamente.'),
+
+  /// El pedido salió pero no llegó respuesta: puede que ya exista en el
+  /// backend. Queda retenido hasta que el usuario lo confirme.
+  unconfirmed('El servidor no respondió a tiempo y puede que ya lo haya '
+      'guardado. Revisa tus movimientos antes de tocar Sincronizar en Inicio.');
+
+  const AddOutcome(this.message);
+
+  final String message;
+}
 
 final expenseRepositoryProvider = Provider<ExpenseRepository>(
   (ref) => ExpenseRepository(ref.read(apiClientProvider)),
@@ -91,7 +106,11 @@ class MovementsController
       _invalidateLinked(draft);
       return AddOutcome.created;
     } on ApiException catch (error) {
-      if (!error.isNetworkError) rethrow;
+      if (!error.isNetworkError) {
+        // Un rechazo (cupo o saldo) suele indicar que la cifra local está vieja.
+        _invalidateLinked(draft);
+        rethrow;
+      }
 
       // Encolar requiere saber a nombre de quién: crear un movimiento ya
       // exige estar autenticado, así que esto no debería pasar nunca en la
@@ -104,11 +123,19 @@ class MovementsController
         if (arg == MovementType.expense) {
           await ref
               .read(offlineQueueRepositoryProvider)
-              .enqueueExpense(userId: userId, draft: draft);
+              .enqueueExpense(
+                userId: userId,
+                draft: draft,
+                needsConfirmation: error.ambiguousAfterSend,
+              );
         } else {
           await ref
               .read(offlineQueueRepositoryProvider)
-              .enqueueIncome(userId: userId, draft: draft);
+              .enqueueIncome(
+                userId: userId,
+                draft: draft,
+                needsConfirmation: error.ambiguousAfterSend,
+              );
         }
       } catch (_) {
         // No se pudo ni encolar localmente (falla de almacenamiento): mejor
@@ -118,7 +145,9 @@ class MovementsController
       unawaited(
         ref.read(offlineQueueControllerProvider.notifier).refreshPendingCount(),
       );
-      return AddOutcome.queued;
+      return error.ambiguousAfterSend
+          ? AddOutcome.unconfirmed
+          : AddOutcome.queued;
     }
   }
 

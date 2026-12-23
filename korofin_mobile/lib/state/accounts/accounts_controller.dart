@@ -19,9 +19,17 @@ class AccountsController extends AsyncNotifier<List<Account>> {
   @override
   Future<List<Account>> build() async => (await _repo.list()).content;
 
+  /// Recarga la lista y los detalles conservando lo que ya se ve, para que el
+  /// selector de cuenta y los totales no desaparezcan mientras tanto.
   Future<void> refresh() async {
-    state = const AsyncValue<List<Account>>.loading();
-    state = await AsyncValue.guard(() async => (await _repo.list()).content);
+    if (!state.hasValue) state = const AsyncValue<List<Account>>.loading();
+    ref.invalidateSelf();
+    ref.invalidate(accountDetailProvider);
+    try {
+      await future;
+    } catch (_) {
+      // La pantalla ya muestra el error a partir del estado.
+    }
   }
 
   Future<void> create({

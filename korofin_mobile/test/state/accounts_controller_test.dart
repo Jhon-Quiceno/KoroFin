@@ -107,6 +107,18 @@ void main() {
     expect(repo.getCalls, 4);
   });
 
+  test('refrescar conserva las cuentas visibles y recarga los detalles',
+      () async {
+    final Future<void> refreshing =
+        container.read(accountsProvider.notifier).refresh();
+    expect(container.read(accountsProvider).valueOrNull, hasLength(2));
+
+    await refreshing;
+    await readAll();
+    expect(repo.listCalls, 2);
+    expect(repo.getCalls, 4);
+  });
+
   test('archivar reenvía los demás campos para que el PUT no los borre',
       () async {
     final Account account = Account(

@@ -55,6 +55,8 @@ void main() {
   MovementFormResult? result;
   final Finder accountPicker = find.byKey(const ValueKey<String>('account-link'));
 
+  late FakeAccountRepository repo;
+
   Future<void> openForm(
     WidgetTester tester, {
     MovementType type = MovementType.expense,
@@ -66,10 +68,10 @@ void main() {
     tester.view.physicalSize = const Size(900, 2400);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
+    repo = FakeAccountRepository(accounts);
     await tester.pumpWidget(ProviderScope(
       overrides: <Override>[
-        accountRepositoryProvider
-            .overrideWithValue(FakeAccountRepository(accounts)),
+        accountRepositoryProvider.overrideWithValue(repo),
         cardRepositoryProvider.overrideWithValue(_NoCards()),
         debtRepositoryProvider.overrideWithValue(_OneDebt()),
       ],
@@ -146,6 +148,28 @@ void main() {
 
     expect(find.textContaining('Saldo insuficiente'), findsOneWidget);
     expect(result, isNull);
+  });
+
+  testWidgets('al reabrir el formulario usa el saldo nuevo del backend',
+      (tester) async {
+    await openForm(tester);
+    await save(tester, '1');
+    // El saldo cambió fuera de esta pantalla (otro teléfono, otra sesión).
+    repo.accounts = const <Account>[
+      Account(
+          id: 1,
+          name: 'Nómina',
+          type: AccountType.bank,
+          currentBalance: 900000),
+    ];
+    result = null;
+    await tester.tap(find.text('abrir'));
+    await tester.pumpAndSettle();
+    await choose(tester, accountPicker, 'Nómina');
+
+    await save(tester, '500000');
+
+    expect(result!.draft.accountId, 1);
   });
 
   testWidgets('se puede gastar exactamente el saldo', (tester) async {

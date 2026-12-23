@@ -30,6 +30,9 @@ class OfflineQueueState {
 
   bool get hasPending => pendingCount > 0;
 
+  /// Entradas que esperan una decisión del usuario: reintentar o descartar.
+  bool get hasRetained => heldForConfirmationCount > 0 || failedCount > 0;
+
   OfflineQueueState copyWith({
     int? pendingCount,
     bool? syncing,

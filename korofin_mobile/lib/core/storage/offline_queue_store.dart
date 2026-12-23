@@ -18,11 +18,15 @@ import '../../models/queued_movement.dart';
 /// tests, igual que `LockStore`.
 abstract interface class OfflineQueueStore {
   /// Encola un movimiento y devuelve el id local de la fila creada.
+  ///
+  /// Con [needsConfirmation] nace retenido: el pedido ya había salido y no se
+  /// sabe si el backend lo procesó, así que no debe reenviarse solo.
   Future<int> enqueue({
     required int userId,
     required MovementType type,
     required MovementDraft draft,
     required DateTime createdAt,
+    bool needsConfirmation = false,
   });
 
   /// Movimientos pendientes de [userId], en orden FIFO (el más viejo primero).
@@ -139,6 +143,7 @@ class SqfliteOfflineQueueStore implements OfflineQueueStore {
     required MovementType type,
     required MovementDraft draft,
     required DateTime createdAt,
+    bool needsConfirmation = false,
   }) async {
     final Database db = await _open();
     return db.insert(_table, <String, Object?>{
@@ -155,6 +160,7 @@ class SqfliteOfflineQueueStore implements OfflineQueueStore {
       'account_id': draft.accountId,
       'created_at': createdAt.toIso8601String(),
       'attempt_count': 0,
+      'needs_confirmation': needsConfirmation ? 1 : 0,
     });
   }
 
@@ -272,6 +278,7 @@ class InMemoryOfflineQueueStore implements OfflineQueueStore {
     required MovementType type,
     required MovementDraft draft,
     required DateTime createdAt,
+    bool needsConfirmation = false,
   }) async {
     final int id = _nextId++;
     _rows.add(QueuedMovement(
@@ -280,6 +287,7 @@ class InMemoryOfflineQueueStore implements OfflineQueueStore {
       type: type,
       draft: draft,
       createdAt: createdAt,
+      needsConfirmation: needsConfirmation,
     ));
     return id;
   }

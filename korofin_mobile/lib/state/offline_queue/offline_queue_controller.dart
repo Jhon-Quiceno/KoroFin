@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/providers.dart';
 import '../../models/movement.dart';
+import '../../models/queued_movement.dart';
 import '../accounts/accounts_controller.dart';
 import '../auth/auth_controller.dart';
 import '../auth/auth_state.dart';
@@ -62,9 +63,22 @@ class OfflineQueueController extends Notifier<OfflineQueueState> {
   Future<void> refreshPendingCount() async {
     final int? userId = ref.read(authControllerProvider).user?.id;
     if (userId == null) return;
-    final int count =
-        await ref.read(offlineQueueRepositoryProvider).pendingCount(userId);
-    state = state.copyWith(pendingCount: count);
+    final List<QueuedMovement> pending =
+        await ref.read(offlineQueueRepositoryProvider).pending(userId);
+    state = state.copyWith(
+      pendingCount: pending.length,
+      heldForConfirmationCount:
+          pending.where((m) => m.needsConfirmation && !m.hasFailed).length,
+      failedCount: pending.where((m) => m.hasFailed).length,
+    );
+  }
+
+  /// Descarta lo retenido (ver `OfflineQueueRepository.discardRetained`).
+  Future<void> discardRetained() async {
+    final int? userId = ref.read(authControllerProvider).user?.id;
+    if (userId == null) return;
+    await ref.read(offlineQueueRepositoryProvider).discardRetained(userId);
+    await refreshPendingCount();
   }
 
   /// Sincronización manual: a diferencia de la automática, el tap del
@@ -98,8 +112,9 @@ class OfflineQueueController extends Notifier<OfflineQueueState> {
     ref.invalidate(movementsProvider(MovementType.expense));
     ref.invalidate(movementsProvider(MovementType.income));
     // Un movimiento enlazado sincronizado movió saldos de deudas y cuentas y
-    // cupos de tarjetas: se refrescan para no mostrar cifras viejas.
-    if (result.synced > 0) {
+    // cupos de tarjetas, y un rechazo suele indicar que la cifra en pantalla
+    // está vieja: se refrescan.
+    if (result.hadActivity) {
       ref.invalidate(cardsProvider);
       ref.invalidate(debtsProvider);
       ref.invalidate(accountsProvider);

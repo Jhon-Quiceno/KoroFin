@@ -301,6 +301,18 @@ void main() {
     expect((await reopened.pendingFor(1)).single.needsConfirmation, isTrue);
   });
 
+  test('encolar ya retenido persiste la marca', () async {
+    await openStore().enqueue(
+      userId: 1,
+      type: MovementType.expense,
+      draft: draftOf(),
+      createdAt: DateTime(2026, 9, 1),
+      needsConfirmation: true,
+    );
+
+    expect((await openStore().pendingFor(1)).single.needsConfirmation, isTrue);
+  });
+
   group('limpieza entre usuarios', () {
     Future<void> enqueueFor(SqfliteOfflineQueueStore store, int userId) =>
         store.enqueue(

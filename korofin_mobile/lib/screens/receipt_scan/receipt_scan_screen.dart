@@ -127,9 +127,9 @@ class _ReceiptScanScreenState extends ConsumerState<ReceiptScanScreen> {
       if (mounted) {
         Navigator.of(context).pop();
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text(outcome == AddOutcome.queued
-              ? 'Sin conexión: se guardó en el dispositivo y se sincronizará automáticamente.'
-              : 'Movimiento creado desde el recibo'),
+          content: Text(outcome == AddOutcome.created
+              ? 'Movimiento creado desde el recibo'
+              : outcome.message),
         ));
       }
     } on ApiException catch (e) {

@@ -85,29 +85,41 @@ class OfflineQueueRepository {
   Future<void> enqueueExpense({
     required int userId,
     required MovementDraft draft,
+    bool needsConfirmation = false,
   }) =>
       _store.enqueue(
         userId: userId,
         type: MovementType.expense,
         draft: draft,
         createdAt: _now(),
+        needsConfirmation: needsConfirmation,
       );
 
   Future<void> enqueueIncome({
     required int userId,
     required MovementDraft draft,
+    bool needsConfirmation = false,
   }) =>
       _store.enqueue(
         userId: userId,
         type: MovementType.income,
         draft: draft,
         createdAt: _now(),
+        needsConfirmation: needsConfirmation,
       );
 
   Future<int> pendingCount(int userId) async =>
       (await _store.pendingFor(userId)).length;
 
   Future<List<QueuedMovement>> pending(int userId) => _store.pendingFor(userId);
+
+  /// Quita de la cola lo retenido (sin confirmar o rechazado), por decisión del
+  /// usuario. Lo que todavía se sincroniza solo no se toca.
+  Future<void> discardRetained(int userId) async {
+    for (final QueuedMovement item in await _store.pendingFor(userId)) {
+      if (item.needsConfirmation) await _store.remove(item.id);
+    }
+  }
 
   Future<SyncResult>? _inFlight;
 
