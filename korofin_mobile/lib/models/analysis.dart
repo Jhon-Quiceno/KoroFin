@@ -52,6 +52,7 @@ class AnalysisSummary {
     required this.savingsRate,
     required this.topExpenseCategories,
     required this.monthlySeries,
+    this.savedInAccounts,
   });
 
   final int year;
@@ -60,8 +61,12 @@ class AnalysisSummary {
   final double totalExpense;
   final double totalSavings;
 
-  /// Porcentaje 0-100.
+  /// Porcentaje del ingreso. Con cuentas de ahorro mide [savedInAccounts]; sin
+  /// ellas, [totalSavings] (ingresos menos gastos).
   final double savingsRate;
+
+  /// Aporte neto del mes a las cuentas de ahorro; `null` si no hay ninguna.
+  final double? savedInAccounts;
   final List<CategoryTotal> topExpenseCategories;
   final List<MonthlyTotal> monthlySeries;
 
@@ -72,6 +77,7 @@ class AnalysisSummary {
         totalExpense: (json['totalExpense'] as num?)?.toDouble() ?? 0,
         totalSavings: (json['totalSavings'] as num?)?.toDouble() ?? 0,
         savingsRate: (json['savingsRate'] as num?)?.toDouble() ?? 0,
+        savedInAccounts: (json['savedInAccounts'] as num?)?.toDouble(),
         topExpenseCategories: ((json['topExpenseCategories'] as List<dynamic>?) ??
                 const <dynamic>[])
             .map((e) => CategoryTotal.fromJson(e as Map<String, dynamic>))

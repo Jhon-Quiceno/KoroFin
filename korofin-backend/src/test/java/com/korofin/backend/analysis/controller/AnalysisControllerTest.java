@@ -70,7 +70,7 @@ class AnalysisControllerTest {
         FinancialSummaryResponse summary = new FinancialSummaryResponse(
                 2026, 7, BigDecimal.valueOf(1000), BigDecimal.valueOf(600), BigDecimal.valueOf(400),
                 BigDecimal.valueOf(40), List.of(new CategoryTotalResponse(1L, "Comida", BigDecimal.valueOf(300))),
-                List.of()
+                List.of(), BigDecimal.valueOf(250)
         );
         when(financialAnalysisService.getSummary(any(YearMonth.class))).thenReturn(summary);
 

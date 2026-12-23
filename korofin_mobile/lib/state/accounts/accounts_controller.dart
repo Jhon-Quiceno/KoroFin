@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/providers.dart';
 import '../../data/repositories/account_repository.dart';
 import '../../models/account.dart';
+import '../reports/financial_totals.dart';
 
 final accountRepositoryProvider = Provider<AccountRepository>(
   (ref) => AccountRepository(ref.read(apiClientProvider)),
@@ -127,6 +128,7 @@ class AccountsController extends AsyncNotifier<List<Account>> {
     } finally {
       ref.invalidateSelf();
       ref.invalidate(accountDetailProvider);
+      invalidateFinancialTotals(ref.invalidate);
     }
   }
 }

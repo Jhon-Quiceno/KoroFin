@@ -1,5 +1,7 @@
 package com.korofin.backend.statement.service.dedup;
 
+import com.korofin.backend.account.entity.AccountMovement;
+import com.korofin.backend.account.entity.AccountMovementType;
 import com.korofin.backend.statement.dto.MovementType;
 import com.korofin.backend.statement.dto.ParsedTransaction;
 import com.korofin.backend.expense.entity.Expense;
@@ -23,6 +25,10 @@ import java.util.List;
  * gastos existentes, y las {@code INCOME} solo contra ingresos existentes — el llamador
  * ({@code StatementImportService#preview}) es responsable de traer ambas listas ya acotadas a la
  * ventana de fechas relevante.
+ *
+ * <p>Un movimiento ligado a una deuda, tarjeta o cuenta se reconoce solo por monto y fecha: su
+ * descripción la escribió KoroFin o el usuario ("Abono a deuda: Moto") y no se parece a la del banco.
+ * Es una marca para que el usuario revise la fila, no un descarte.
  */
 @Component
 public class DuplicateDetector {
@@ -37,11 +43,13 @@ public class DuplicateDetector {
     public List<Boolean> detectDuplicates(
             List<ParsedTransaction> parsedTransactions,
             List<Expense> existingExpenses,
-            List<Income> existingIncomes
+            List<Income> existingIncomes,
+            List<AccountMovement> existingTransfers
     ) {
         List<Boolean> duplicateFlags = new ArrayList<>(parsedTransactions.size());
         for (ParsedTransaction transaction : parsedTransactions) {
-            duplicateFlags.add(isDuplicate(transaction, existingExpenses, existingIncomes));
+            duplicateFlags.add(isDuplicate(transaction, existingExpenses, existingIncomes)
+                    || matchesOwnTransfer(transaction, existingTransfers));
         }
         return duplicateFlags;
     }
@@ -52,18 +60,40 @@ public class DuplicateDetector {
             List<Income> existingIncomes
     ) {
         if (transaction.movementType() == MovementType.EXPENSE) {
-            return existingExpenses.stream().anyMatch(expense -> matches(
-                    transaction, expense.getAmount(), expense.getDate(), expense.getDescription()
-            ));
+            return existingExpenses.stream().anyMatch(expense -> isLinked(expense)
+                    ? sameAmountAndDate(transaction, expense.getAmount(), expense.getDate())
+                    : matches(transaction, expense.getAmount(), expense.getDate(), expense.getDescription()));
         }
-        return existingIncomes.stream().anyMatch(income -> matches(
-                transaction, income.getAmount(), income.getDate(), income.getDescription()
-        ));
+        return existingIncomes.stream().anyMatch(income -> income.getAccountMovement() != null
+                ? sameAmountAndDate(transaction, income.getAmount(), income.getDate())
+                : matches(transaction, income.getAmount(), income.getDate(), income.getDescription()));
+    }
+
+    /**
+     * El banco muestra un traspaso entre cuentas propias como un débito o un abono más; importarlo lo
+     * convertiría en un gasto o ingreso que nunca existió.
+     */
+    private boolean matchesOwnTransfer(ParsedTransaction transaction, List<AccountMovement> transfers) {
+        AccountMovementType side = transaction.movementType() == MovementType.EXPENSE
+                ? AccountMovementType.TRANSFER_OUT
+                : AccountMovementType.TRANSFER_IN;
+        return transfers.stream().anyMatch(transfer -> transfer.getType() == side
+                && sameAmountAndDate(transaction, transfer.getAmount(), transfer.getDate()));
+    }
+
+    private static boolean isLinked(Expense expense) {
+        return expense.getDebtPayment() != null
+                || expense.getCardMovement() != null
+                || expense.getAccountMovement() != null;
     }
 
     private boolean matches(ParsedTransaction transaction, BigDecimal amount, LocalDate date, String description) {
-        return transaction.amount().compareTo(amount) == 0
-                && Math.abs(ChronoUnit.DAYS.between(transaction.date(), date)) <= MAX_DAY_DIFFERENCE_ALLOWED
+        return sameAmountAndDate(transaction, amount, date)
                 && DescriptionSimilarity.isSimilar(transaction.description(), description);
+    }
+
+    private static boolean sameAmountAndDate(ParsedTransaction transaction, BigDecimal amount, LocalDate date) {
+        return transaction.amount().compareTo(amount) == 0
+                && Math.abs(ChronoUnit.DAYS.between(transaction.date(), date)) <= MAX_DAY_DIFFERENCE_ALLOWED;
     }
 }

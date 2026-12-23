@@ -145,7 +145,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                   color: koro.danger,
                 ),
                 KpiCard(
-                  label: 'Ahorro',
+                  label: 'Balance',
                   value: AppFormatters.currency(data.monthly.totalSavings),
                   icon: Icons.savings_outlined,
                   color: koro.info,
@@ -156,12 +156,15 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                   value: '${data.monthly.savingsRate.toStringAsFixed(1)}%',
                   icon: Icons.trending_up_rounded,
                   color: koro.warning,
+                  trend: data.monthly.savedInAccounts == null
+                      ? null
+                      : 'A ahorros: ${AppFormatters.currency(data.monthly.savedInAccounts!)}',
                 ),
               ],
             ),
             const SizedBox(height: AppSpacing.lg),
             _GlassSection(
-              title: 'Ahorro (últimos 6 meses)',
+              title: 'Balance (últimos 6 meses)',
               child: trend.maybeWhen(
                 data: (series) => TrendLineChart(
                   months: [

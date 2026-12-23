@@ -1,5 +1,8 @@
 package com.korofin.backend.analysis.service;
 
+import com.korofin.backend.account.entity.AccountType;
+import com.korofin.backend.account.repository.AccountMovementRepository;
+import com.korofin.backend.account.repository.AccountRepository;
 import com.korofin.backend.analysis.dto.CategoryTotalResponse;
 import com.korofin.backend.analysis.dto.FinancialSummaryResponse;
 import com.korofin.backend.analysis.dto.MonthlyTotalResponse;
@@ -44,21 +47,34 @@ public class FinancialAnalysisService {
     /** Cantidad de meses (incluido el período pedido) que cubre {@link MonthlyTotalResponse} serie mensual. */
     private static final int SERIES_MONTHS = 6;
 
+    /**
+     * Tope de la tasa en ambos sentidos: lo máximo que admite {@code financial_analysis.savings_rate}
+     * ({@code NUMERIC(6, 2)}). Un gasto enorme en un mes casi sin ingresos lo supera, y sin tope el
+     * snapshot fallaría y con él el resumen completo.
+     */
+    private static final BigDecimal MAX_SAVINGS_RATE = new BigDecimal("9999.99");
+
     private final ExpenseRepository expenseRepository;
     private final IncomeRepository incomeRepository;
     private final FinancialAnalysisRepository financialAnalysisRepository;
     private final UserRepository userRepository;
+    private final AccountRepository accountRepository;
+    private final AccountMovementRepository accountMovementRepository;
 
     public FinancialAnalysisService(
             ExpenseRepository expenseRepository,
             IncomeRepository incomeRepository,
             FinancialAnalysisRepository financialAnalysisRepository,
-            UserRepository userRepository
+            UserRepository userRepository,
+            AccountRepository accountRepository,
+            AccountMovementRepository accountMovementRepository
     ) {
         this.expenseRepository = expenseRepository;
         this.incomeRepository = incomeRepository;
         this.financialAnalysisRepository = financialAnalysisRepository;
         this.userRepository = userRepository;
+        this.accountRepository = accountRepository;
+        this.accountMovementRepository = accountMovementRepository;
     }
 
     @Transactional
@@ -79,7 +95,12 @@ public class FinancialAnalysisService {
         BigDecimal totalIncome = nullToZero(incomeRepository.sumAmountByUserAndPeriod(userId, start, end));
         BigDecimal totalExpense = nullToZero(expenseRepository.sumAmountByUserAndPeriod(userId, start, end));
         BigDecimal totalSavings = totalIncome.subtract(totalExpense);
-        BigDecimal savingsRate = computeSavingsRate(totalIncome, totalSavings);
+        // Con cuentas de ahorro, la tasa mide lo que de verdad se apartó; sin ellas, lo que sobró.
+        BigDecimal savedInAccounts = accountRepository.existsByUser_IdAndType(userId, AccountType.SAVINGS)
+                ? nullToZero(accountMovementRepository.sumNetSavingsByUserAndPeriod(userId, start, end))
+                : null;
+        BigDecimal savingsRate = computeSavingsRate(
+                totalIncome, savedInAccounts != null ? savedInAccounts : totalSavings);
 
         List<CategoryTotalResponse> topExpenseCategories = expenseRepository
                 .findTopCategoriesByUserAndPeriod(userId, start, end)
@@ -94,7 +115,7 @@ public class FinancialAnalysisService {
         return new FinancialSummaryResponse(
                 period.getYear(), period.getMonthValue(),
                 totalIncome, totalExpense, totalSavings, savingsRate,
-                topExpenseCategories, monthlySeries
+                topExpenseCategories, monthlySeries, savedInAccounts
         );
     }
 
@@ -114,6 +135,12 @@ public class FinancialAnalysisService {
                     "Estás gastando más de lo que ingresa",
                     "Este mes tus gastos superaron tus ingresos por $" + summary.totalSavings().abs()
                             + ". Revisá tus categorías de mayor gasto para encontrar dónde ajustar."
+            ));
+        } else if (summary.savingsRate().signum() < 0) {
+            recommendations.add(new RecommendationResponse(
+                    "Sacaste de tus ahorros",
+                    "Este mes retiraste de tus cuentas de ahorro $" + summary.savedInAccounts().abs()
+                            + " más de lo que guardaste."
             ));
         } else if (summary.savingsRate().compareTo(BigDecimal.TEN) < 0) {
             recommendations.add(new RecommendationResponse(
@@ -191,7 +218,9 @@ public class FinancialAnalysisService {
         return totalSavings
                 .divide(totalIncome, 4, RoundingMode.HALF_UP)
                 .multiply(BigDecimal.valueOf(100))
-                .setScale(2, RoundingMode.HALF_UP);
+                .setScale(2, RoundingMode.HALF_UP)
+                .max(MAX_SAVINGS_RATE.negate())
+                .min(MAX_SAVINGS_RATE);
     }
 
     private void persistSnapshot(

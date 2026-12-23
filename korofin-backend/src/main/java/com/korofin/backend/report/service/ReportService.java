@@ -53,7 +53,7 @@ public class ReportService {
         return new MonthlyReportResponse(
                 summary.periodYear(), summary.periodMonth(),
                 summary.totalIncome(), summary.totalExpense(), summary.totalSavings(), summary.savingsRate(),
-                summary.topExpenseCategories()
+                summary.topExpenseCategories(), summary.savedInAccounts()
         );
     }
 

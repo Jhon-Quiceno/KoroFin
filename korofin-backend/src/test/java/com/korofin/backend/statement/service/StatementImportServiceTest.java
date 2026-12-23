@@ -1,5 +1,6 @@
 package com.korofin.backend.statement.service;
 
+import com.korofin.backend.account.repository.AccountMovementRepository;
 import com.korofin.backend.expense.dto.ExpenseRequest;
 import com.korofin.backend.expense.dto.ExpenseResponse;
 import com.korofin.backend.income.dto.IncomeRequest;
@@ -71,6 +72,9 @@ class StatementImportServiceTest {
     @Mock
     private IncomeService incomeService;
 
+    @Mock
+    private AccountMovementRepository accountMovementRepository;
+
     @InjectMocks
     private StatementImportService statementImportService;
 
@@ -98,7 +102,7 @@ class StatementImportServiceTest {
                 .thenReturn(List.of(transaction1, transaction2));
         when(expenseRepository.findByUser_IdAndDateBetween(eq(1L), any(), any())).thenReturn(List.of());
         when(incomeRepository.findByUser_IdAndDateBetween(eq(1L), any(), any())).thenReturn(List.of());
-        when(duplicateDetector.detectDuplicates(any(), any(), any())).thenReturn(List.of(true, false));
+        when(duplicateDetector.detectDuplicates(any(), any(), any(), any())).thenReturn(List.of(true, false));
 
         StatementPreviewResponse response = statementImportService.preview(file, null);
 

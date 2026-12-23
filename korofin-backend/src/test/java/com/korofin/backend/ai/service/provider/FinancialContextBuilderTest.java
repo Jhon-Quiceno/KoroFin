@@ -1,5 +1,11 @@
 package com.korofin.backend.ai.service.provider;
 
+import com.korofin.backend.account.entity.Account;
+import com.korofin.backend.account.entity.AccountType;
+import com.korofin.backend.account.repository.AccountMovementRepository;
+import com.korofin.backend.account.repository.AccountRepository;
+import com.korofin.backend.card.entity.CreditCard;
+import com.korofin.backend.card.repository.CreditCardRepository;
 import com.korofin.backend.debt.entity.Debt;
 import com.korofin.backend.expense.entity.Category;
 import com.korofin.backend.expense.entity.Expense;
@@ -48,11 +54,22 @@ class FinancialContextBuilderTest {
     @Mock
     private DebtRepository debtRepository;
 
+    @Mock
+    private AccountRepository accountRepository;
+
+    @Mock
+    private AccountMovementRepository accountMovementRepository;
+
+    @Mock
+    private CreditCardRepository creditCardRepository;
+
     private FinancialContextBuilder contextBuilder;
 
     @org.junit.jupiter.api.BeforeEach
     void setUp() {
-        contextBuilder = new FinancialContextBuilder(expenseRepository, incomeRepository, debtRepository, FIXED_CLOCK);
+        contextBuilder = new FinancialContextBuilder(
+                expenseRepository, incomeRepository, debtRepository,
+                accountRepository, accountMovementRepository, creditCardRepository, FIXED_CLOCK);
     }
 
     @AfterEach
@@ -120,8 +137,48 @@ class FinancialContextBuilderTest {
         String prompt = contextBuilder.buildSystemPrompt();
 
         Assertions.assertTrue(prompt.contains("no tiene deudas activas"));
+        Assertions.assertTrue(prompt.contains("no tiene cuentas registradas"));
+        Assertions.assertTrue(prompt.contains("no tiene tarjetas de crédito registradas"));
         Assertions.assertTrue(prompt.contains("No hay movimientos recientes"));
         Assertions.assertTrue(prompt.contains("No hay datos de categorías"));
+    }
+
+    @Test
+    void buildSystemPromptShouldDescribeAccountsSavingsAndCardsWithoutTheirNumbers() {
+        setAuthenticatedUser(4L);
+        when(debtRepository.sumRemainingAmountByUser(4L)).thenReturn(BigDecimal.ZERO);
+        when(expenseRepository.findAll(any(Specification.class), any(Pageable.class))).thenReturn(expensePage(List.of()));
+        when(incomeRepository.findAll(any(Specification.class), any(Pageable.class))).thenReturn(incomePage(List.of()));
+        Account bank = new Account();
+        bank.setName("Nómina");
+        bank.setType(AccountType.BANK);
+        bank.setLastFour("4821");
+        bank.setCurrentBalance(BigDecimal.valueOf(2_350_000));
+        Account savings = new Account();
+        savings.setName("Viaje");
+        savings.setType(AccountType.SAVINGS);
+        savings.setCurrentBalance(BigDecimal.valueOf(1_200_000));
+        savings.setTargetAmount(BigDecimal.valueOf(3_000_000));
+        savings.setTargetDate(LocalDate.of(2026, 12, 20));
+        when(accountRepository.findAllByUser_IdAndArchivedFalseOrderByName(4L)).thenReturn(List.of(bank, savings));
+        when(accountMovementRepository.sumNetSavingsByUserAndPeriod(
+                4L, LocalDate.of(2026, 7, 1), LocalDate.of(2026, 7, 31))).thenReturn(BigDecimal.valueOf(250_000));
+        CreditCard card = new CreditCard();
+        card.setName("Visa Oro");
+        card.setCurrentBalance(BigDecimal.valueOf(400_000));
+        card.setCreditLimit(BigDecimal.valueOf(5_000_000));
+        card.setPaymentDueDay(5);
+        when(creditCardRepository.findAllByUser_IdOrderByName(4L)).thenReturn(List.of(card));
+
+        String prompt = contextBuilder.buildSystemPrompt();
+
+        Assertions.assertTrue(prompt.contains("- Nómina (cuenta bancaria): saldo $2.350.000\n"), prompt);
+        Assertions.assertTrue(prompt.contains(
+                "- Viaje (ahorro): saldo $1.200.000, meta $3.000.000 para el 2026-12-20\n"), prompt);
+        Assertions.assertTrue(prompt.contains("Aporte neto a ahorros este periodo: $250.000"), prompt);
+        Assertions.assertTrue(prompt.contains(
+                "- Visa Oro: saldo por pagar $400.000 de un cupo de $5.000.000, se paga el día 5 de cada mes"), prompt);
+        Assertions.assertFalse(prompt.contains("4821"), "los dígitos de la cuenta no deben salir hacia la IA");
     }
 
     @Test

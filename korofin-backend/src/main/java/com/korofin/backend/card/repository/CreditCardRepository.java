@@ -29,6 +29,9 @@ public interface CreditCardRepository extends JpaRepository<CreditCard, Long> {
 
     Page<CreditCard> findAllByUser_Id(Long userId, Pageable pageable);
 
+    /** Variante sin paginar para el contexto financiero que se le pasa a la IA. */
+    List<CreditCard> findAllByUser_IdOrderByName(Long userId);
+
     /**
      * Bloquea la fila de la tarjeta hasta el fin de la transacción. La anulación de una compra lo
      * necesita para leer el interés ya facturado sin que un cierre de ciclo concurrente (que también

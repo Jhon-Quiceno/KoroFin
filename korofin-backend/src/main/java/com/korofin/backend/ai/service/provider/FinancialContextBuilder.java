@@ -1,5 +1,11 @@
 package com.korofin.backend.ai.service.provider;
 
+import com.korofin.backend.account.entity.Account;
+import com.korofin.backend.account.entity.AccountType;
+import com.korofin.backend.account.repository.AccountMovementRepository;
+import com.korofin.backend.account.repository.AccountRepository;
+import com.korofin.backend.card.entity.CreditCard;
+import com.korofin.backend.card.repository.CreditCardRepository;
 import com.korofin.backend.debt.entity.Debt;
 import com.korofin.backend.expense.entity.Expense;
 import com.korofin.backend.income.entity.Income;
@@ -51,17 +57,26 @@ public class FinancialContextBuilder {
     private final ExpenseRepository expenseRepository;
     private final IncomeRepository incomeRepository;
     private final DebtRepository debtRepository;
+    private final AccountRepository accountRepository;
+    private final AccountMovementRepository accountMovementRepository;
+    private final CreditCardRepository creditCardRepository;
     private final Clock clock;
 
     public FinancialContextBuilder(
             ExpenseRepository expenseRepository,
             IncomeRepository incomeRepository,
             DebtRepository debtRepository,
+            AccountRepository accountRepository,
+            AccountMovementRepository accountMovementRepository,
+            CreditCardRepository creditCardRepository,
             Clock clock
     ) {
         this.expenseRepository = expenseRepository;
         this.incomeRepository = incomeRepository;
         this.debtRepository = debtRepository;
+        this.accountRepository = accountRepository;
+        this.accountMovementRepository = accountMovementRepository;
+        this.creditCardRepository = creditCardRepository;
         this.clock = clock;
     }
 
@@ -100,6 +115,8 @@ public class FinancialContextBuilder {
         appendTopCategoriesBlock(prompt, topCategories);
         appendRecentTransactionsBlock(prompt, recentTransactions);
         appendDebtsBlock(prompt, activeDebts);
+        appendAccountsBlock(prompt, userId, start, end);
+        appendCardsBlock(prompt, creditCardRepository.findAllByUser_IdOrderByName(userId));
         return prompt.toString();
     }
 
@@ -110,9 +127,11 @@ public class FinancialContextBuilder {
                         + "indícalo explícitamente en lugar de inventarlo.\n")
                 .append("- Expresa los montos en pesos colombianos (COP) con separador de miles "
                         + "(ejemplo: $1.234.567).\n")
+                .append("- Mover dinero entre cuentas propias (por ejemplo, a ahorros) no es un gasto ni un "
+                        + "ingreso.\n")
                 .append("- Tus respuestas son orientativas y no constituyen asesoría financiera regulada.\n")
                 .append("- Responde únicamente preguntas relacionadas con la situación financiera personal del "
-                        + "usuario (ingresos, gastos, deudas, ahorros, categorías o recomendaciones financieras) "
+                        + "usuario (ingresos, gastos, cuentas, tarjetas, deudas, ahorros, categorías o recomendaciones financieras) "
                         + "utilizando los datos provistos en este mensaje.\n")
                 .append("- Si te preguntan sobre cualquier otro tema (deportes, política, entretenimiento, "
                         + "programación, cultura general o cualquier asunto no financiero), responde "
@@ -134,7 +153,7 @@ public class FinancialContextBuilder {
                         currentMonth.getMonthValue(), currentMonth.getYear()))
                 .append("- Ingresos: $").append(formatCop(totalIncome)).append('\n')
                 .append("- Gastos: $").append(formatCop(totalExpense)).append('\n')
-                .append("- Balance (ahorro): $").append(formatCop(savings)).append('\n')
+                .append("- Balance (ingresos menos gastos): $").append(formatCop(savings)).append('\n')
                 .append("- Porcentaje de gasto sobre ingreso: ").append(formatPercentage(expenseRatio)).append('\n')
                 .append("- Porcentaje de deuda sobre ingreso: ").append(formatPercentage(debtRatio)).append("\n\n");
     }
@@ -186,6 +205,53 @@ public class FinancialContextBuilder {
                     .append(dueDate)
                     .append('\n');
         });
+    }
+
+    private void appendAccountsBlock(StringBuilder prompt, Long userId, LocalDate start, LocalDate end) {
+        List<Account> accounts = accountRepository.findAllByUser_IdAndArchivedFalseOrderByName(userId);
+        prompt.append("\nCuentas y ahorros:\n");
+        if (accounts.isEmpty()) {
+            prompt.append("- El usuario no tiene cuentas registradas.\n");
+            return;
+        }
+        accounts.forEach(account -> {
+            prompt.append("- ").append(account.getName())
+                    .append(" (").append(accountTypeLabel(account.getType())).append("): saldo $")
+                    .append(formatCop(account.getCurrentBalance()));
+            if (account.getTargetAmount() != null) {
+                prompt.append(", meta $").append(formatCop(account.getTargetAmount()));
+            }
+            if (account.getTargetDate() != null) {
+                prompt.append(" para el ").append(account.getTargetDate().format(DATE_FORMAT));
+            }
+            prompt.append('\n');
+        });
+        if (accounts.stream().anyMatch(account -> account.getType() == AccountType.SAVINGS)) {
+            prompt.append("- Aporte neto a ahorros este periodo: $")
+                    .append(formatCop(accountMovementRepository.sumNetSavingsByUserAndPeriod(userId, start, end)))
+                    .append('\n');
+        }
+    }
+
+    private void appendCardsBlock(StringBuilder prompt, List<CreditCard> cards) {
+        prompt.append("\nTarjetas de crédito:\n");
+        if (cards.isEmpty()) {
+            prompt.append("- El usuario no tiene tarjetas de crédito registradas.\n");
+            return;
+        }
+        cards.forEach(card -> prompt.append("- ").append(card.getName())
+                .append(": saldo por pagar $").append(formatCop(card.getCurrentBalance()))
+                .append(" de un cupo de $").append(formatCop(card.getCreditLimit()))
+                .append(", se paga el día ").append(card.getPaymentDueDay()).append(" de cada mes\n"));
+    }
+
+    private static String accountTypeLabel(AccountType type) {
+        return switch (type) {
+            case CASH -> "efectivo";
+            case BANK -> "cuenta bancaria";
+            case DEBIT_CARD -> "tarjeta débito";
+            case SAVINGS -> "ahorro";
+        };
     }
 
     private List<RecentTransaction> buildRecentTransactions(Long userId) {
