@@ -75,7 +75,32 @@ public class DebtPaymentService {
 
     @Transactional
     public DebtPaymentResponse createPayment(Long debtId, DebtPaymentRequest request) {
-        Long userId = SecurityUtils.getCurrentUserId();
+        return createPayment(SecurityUtils.getCurrentUserId(), debtId, request, null);
+    }
+
+    /**
+     * Registra el abono de un gasto que YA existe (creado por {@code POST /api/expenses} con
+     * {@code debtId}): enlaza el abono a ese mismo gasto en vez de crear uno derivado, de modo que
+     * el dinero se contabilice una sola vez. Reutiliza todo el cuerpo de
+     * {@link #createPayment(Long, DebtPaymentRequest)} (saldo atómico, propiedad por usuario).
+     *
+     * <p>El abono toma monto y fecha del gasto y su descripción como nota. Debe invocarse dentro de
+     * la misma transacción que guardó el gasto, para que un rechazo (saldo excedido) revierta
+     * también el gasto.
+     */
+    @Transactional
+    public DebtPaymentResponse createPaymentForExpense(Long userId, Long debtId, Expense expense) {
+        DebtPaymentRequest request = new DebtPaymentRequest(
+                expense.getAmount(), expense.getDate(), expense.getDescription());
+        return createPayment(userId, debtId, request, expense);
+    }
+
+    /**
+     * Cuerpo compartido. Con {@code existingExpense == null} crea el gasto derivado
+     * ("Abono a deuda: ..."); con uno dado, lo enlaza al abono y no crea ninguno.
+     */
+    private DebtPaymentResponse createPayment(
+            Long userId, Long debtId, DebtPaymentRequest request, Expense existingExpense) {
         Debt debt = findOwnedDebt(debtId, userId);
 
         // Verificación rápida para dar un error claro en el caso común. NO es la validación real:
@@ -105,13 +130,18 @@ public class DebtPaymentService {
 
         DebtPayment savedPayment = debtPaymentRepository.save(payment);
 
-        Expense expense = new Expense();
-        expense.setUser(userRepository.getReferenceById(userId));
-        expense.setDescription("Abono a deuda: " + updatedDebt.getName());
-        expense.setAmount(request.amount());
-        expense.setDate(paymentDate);
-        expense.setPaymentMethod(PaymentMethodType.OTHER);
-        expense.setCategory(null);
+        Expense expense;
+        if (existingExpense != null) {
+            expense = existingExpense;
+        } else {
+            expense = new Expense();
+            expense.setUser(userRepository.getReferenceById(userId));
+            expense.setDescription("Abono a deuda: " + updatedDebt.getName());
+            expense.setAmount(request.amount());
+            expense.setDate(paymentDate);
+            expense.setPaymentMethod(PaymentMethodType.OTHER);
+            expense.setCategory(null);
+        }
         expense.setDebtPayment(savedPayment);
         Expense savedExpense = expenseRepository.save(expense);
 

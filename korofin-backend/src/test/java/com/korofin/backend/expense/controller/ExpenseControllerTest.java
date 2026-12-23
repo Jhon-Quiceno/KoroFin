@@ -149,6 +149,89 @@ class ExpenseControllerTest {
     }
 
     @Test
+    void createExpenseWithCardIdPassesTheLinkFieldsToTheServiceAndExposesTheMovementId() throws Exception {
+        ExpenseRequest request = new ExpenseRequest(
+                BigDecimal.valueOf(300000), "TV", LocalDate.of(2026, 6, 5), PaymentMethodType.CREDIT_CARD, null,
+                8L, 3, null
+        );
+        when(expenseService.createExpense(any(ExpenseRequest.class))).thenReturn(new ExpenseResponse(
+                1L, BigDecimal.valueOf(300000), "TV", LocalDate.of(2026, 6, 5), PaymentMethodType.CREDIT_CARD,
+                null, null, null, 31L));
+
+        mockMvc.perform(post("/api/expenses")
+                        .header("Authorization", AUTH_HEADER)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.cardMovementId").value(31L))
+                .andExpect(jsonPath("$.debtPaymentId").doesNotExist());
+
+        org.mockito.ArgumentCaptor<ExpenseRequest> captor = org.mockito.ArgumentCaptor.forClass(ExpenseRequest.class);
+        org.mockito.Mockito.verify(expenseService).createExpense(captor.capture());
+        org.assertj.core.api.Assertions.assertThat(captor.getValue().cardId()).isEqualTo(8L);
+        org.assertj.core.api.Assertions.assertThat(captor.getValue().installmentCount()).isEqualTo(3);
+        org.assertj.core.api.Assertions.assertThat(captor.getValue().debtId()).isNull();
+    }
+
+    @Test
+    void createExpenseReturns400WhenInstallmentCountIsLessThanTwo() throws Exception {
+        ExpenseRequest request = new ExpenseRequest(
+                BigDecimal.valueOf(300000), "TV", LocalDate.of(2026, 6, 5), PaymentMethodType.CREDIT_CARD, null,
+                8L, 1, null
+        );
+
+        mockMvc.perform(post("/api/expenses")
+                        .header("Authorization", AUTH_HEADER)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("El número de cuotas debe ser al menos 2"));
+        org.mockito.Mockito.verify(expenseService, org.mockito.Mockito.never()).createExpense(any(ExpenseRequest.class));
+    }
+
+    @Test
+    void createExpenseReturns400WhenTheServiceRejectsTheLinkContract() throws Exception {
+        ExpenseRequest request = new ExpenseRequest(
+                BigDecimal.valueOf(100), "x", LocalDate.of(2026, 6, 5), PaymentMethodType.CASH, null,
+                8L, null, 3L
+        );
+        when(expenseService.createExpense(any(ExpenseRequest.class)))
+                .thenThrow(new IllegalArgumentException("No se puede asociar un gasto a una tarjeta y a una deuda a la vez"));
+
+        mockMvc.perform(post("/api/expenses")
+                        .header("Authorization", AUTH_HEADER)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("No se puede asociar un gasto a una tarjeta y a una deuda a la vez"));
+    }
+
+    @Test
+    void updateExpenseReturns409WhenChangingLockedFieldsOfALinkedExpense() throws Exception {
+        ExpenseRequest request = new ExpenseRequest(
+                BigDecimal.valueOf(90), "x", LocalDate.of(2026, 6, 5), PaymentMethodType.CREDIT_CARD, null
+        );
+        when(expenseService.updateExpense(eq(1L), any(ExpenseRequest.class)))
+                .thenThrow(new com.korofin.backend.expense.exception.LinkedExpenseModificationException());
+
+        mockMvc.perform(put("/api/expenses/1")
+                        .header("Authorization", AUTH_HEADER)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isConflict());
+    }
+
+    @Test
+    void deleteExpenseReturns409WhenTheExpenseIsLinked() throws Exception {
+        doThrow(new com.korofin.backend.expense.exception.LinkedExpenseModificationException())
+                .when(expenseService).deleteExpense(1L);
+
+        mockMvc.perform(delete("/api/expenses/1")
+                        .header("Authorization", AUTH_HEADER))
+                .andExpect(status().isConflict());
+    }
+
+    @Test
     void updateExpenseReturns200WhenUpdatingOwnExpense() throws Exception {
         ExpenseRequest request = new ExpenseRequest(
                 BigDecimal.valueOf(90), "Supermercado actualizado", LocalDate.of(2026, 6, 5),

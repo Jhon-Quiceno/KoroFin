@@ -15,6 +15,7 @@ class QueuedMovement {
     this.attemptCount = 0,
     this.needsConfirmation = false,
     this.alreadySent = false,
+    this.failureMessage,
   });
 
   /// Id local de la fila en la cola. No tiene relación con el id que asigne
@@ -43,6 +44,13 @@ class QueuedMovement {
   /// reintentar el borrado (ver `OfflineQueueRepository`).
   final bool alreadySent;
 
+  /// Mensaje del backend cuando rechazó la entrada con un 409 (cupo o saldo
+  /// excedido en un gasto enlazado). La entrada se conserva para que el
+  /// usuario la vea y decida; no se descarta en silencio.
+  final String? failureMessage;
+
+  bool get hasFailed => failureMessage != null;
+
   QueuedMovement withAttempt(int count) => QueuedMovement(
         id: id,
         userId: userId,
@@ -52,6 +60,7 @@ class QueuedMovement {
         attemptCount: count,
         needsConfirmation: needsConfirmation,
         alreadySent: alreadySent,
+        failureMessage: failureMessage,
       );
 
   QueuedMovement withNeedsConfirmation(bool value, {bool alreadySent = false}) =>
@@ -64,5 +73,18 @@ class QueuedMovement {
         attemptCount: attemptCount,
         needsConfirmation: value,
         alreadySent: alreadySent,
+        failureMessage: failureMessage,
+      );
+
+  QueuedMovement withFailure(String message) => QueuedMovement(
+        id: id,
+        userId: userId,
+        type: type,
+        draft: draft,
+        createdAt: createdAt,
+        attemptCount: attemptCount,
+        needsConfirmation: true,
+        alreadySent: false,
+        failureMessage: message,
       );
 }

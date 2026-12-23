@@ -40,6 +40,10 @@ abstract interface class OfflineQueueStore {
   /// manual nunca vuelva a mandarlo (ver `QueuedMovement.alreadySent`).
   Future<void> markAlreadySent(int id);
 
+  /// El backend rechazó la entrada con 409: se conserva con su [message] para
+  /// que el usuario la vea; solo un reintento manual la vuelve a mandar.
+  Future<void> markFailed(int id, String message);
+
   /// Vacía la cola completa (cierre de sesión manual: lo no sincronizado se
   /// pierde a propósito, el usuario fue avisado).
   Future<void> clearAll();
@@ -77,7 +81,7 @@ class SqfliteOfflineQueueStore implements OfflineQueueStore {
         path ?? join(await getDatabasesPath(), 'korofin_offline_queue.db');
     final Database db = await openDatabase(
       dbPath,
-      version: 3,
+      version: 4,
       onCreate: (db, version) => db.execute(
         'CREATE TABLE $_table ('
         'id INTEGER PRIMARY KEY AUTOINCREMENT, '
@@ -91,7 +95,11 @@ class SqfliteOfflineQueueStore implements OfflineQueueStore {
         'created_at TEXT NOT NULL, '
         'attempt_count INTEGER NOT NULL DEFAULT 0, '
         'needs_confirmation INTEGER NOT NULL DEFAULT 0, '
-        'already_sent INTEGER NOT NULL DEFAULT 0'
+        'already_sent INTEGER NOT NULL DEFAULT 0, '
+        'card_id INTEGER, '
+        'installment_count INTEGER, '
+        'debt_id INTEGER, '
+        'failure_message TEXT'
         ')',
       ),
       onUpgrade: (db, oldVersion, newVersion) async {
@@ -106,6 +114,14 @@ class SqfliteOfflineQueueStore implements OfflineQueueStore {
             'ALTER TABLE $_table ADD COLUMN already_sent '
             'INTEGER NOT NULL DEFAULT 0',
           );
+        }
+        if (oldVersion < 4) {
+          await db.execute('ALTER TABLE $_table ADD COLUMN card_id INTEGER');
+          await db.execute(
+              'ALTER TABLE $_table ADD COLUMN installment_count INTEGER');
+          await db.execute('ALTER TABLE $_table ADD COLUMN debt_id INTEGER');
+          await db
+              .execute('ALTER TABLE $_table ADD COLUMN failure_message TEXT');
         }
       },
     );
@@ -129,6 +145,9 @@ class SqfliteOfflineQueueStore implements OfflineQueueStore {
       'description': draft.description,
       'category_id': draft.categoryId,
       'payment_method': draft.paymentMethod?.wire,
+      'card_id': draft.cardId,
+      'installment_count': draft.installmentCount,
+      'debt_id': draft.debtId,
       'created_at': createdAt.toIso8601String(),
       'attempt_count': 0,
     });
@@ -180,6 +199,16 @@ class SqfliteOfflineQueueStore implements OfflineQueueStore {
   }
 
   @override
+  Future<void> markFailed(int id, String message) async {
+    final Database db = await _open();
+    await db.rawUpdate(
+      'UPDATE $_table SET needs_confirmation = 1, already_sent = 0, '
+      'failure_message = ? WHERE id = ?',
+      <Object?>[message, id],
+    );
+  }
+
+  @override
   Future<void> clearAll() async {
     final Database db = await _open();
     await db.delete(_table);
@@ -215,7 +244,11 @@ class SqfliteOfflineQueueStore implements OfflineQueueStore {
         // ingreso sin método de pago debe seguir siendo `null`, no CASH.
         paymentMethod:
             paymentMethodWire == null ? null : PaymentMethod.fromWire(paymentMethodWire),
+        cardId: row['card_id'] as int?,
+        installmentCount: row['installment_count'] as int?,
+        debtId: row['debt_id'] as int?,
       ),
+      failureMessage: row['failure_message'] as String?,
       createdAt: DateTime.parse(row['created_at']! as String),
       attemptCount: row['attempt_count']! as int,
     );
@@ -274,6 +307,13 @@ class InMemoryOfflineQueueStore implements OfflineQueueStore {
     final int index = _rows.indexWhere((row) => row.id == id);
     if (index == -1) return;
     _rows[index] = _rows[index].withNeedsConfirmation(true, alreadySent: true);
+  }
+
+  @override
+  Future<void> markFailed(int id, String message) async {
+    final int index = _rows.indexWhere((row) => row.id == id);
+    if (index == -1) return;
+    _rows[index] = _rows[index].withFailure(message);
   }
 
   @override

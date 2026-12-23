@@ -6,6 +6,8 @@ import '../../core/providers.dart';
 import '../../models/movement.dart';
 import '../auth/auth_controller.dart';
 import '../auth/auth_state.dart';
+import '../cards/cards_controller.dart';
+import '../debts/debts_controller.dart';
 import '../movements/movements_controller.dart';
 import 'offline_queue_repository_provider.dart';
 import 'offline_queue_state.dart';
@@ -85,11 +87,20 @@ class OfflineQueueController extends Notifier<OfflineQueueState> {
       pendingCount: count,
       lastDiscardedCount: result.discarded,
       heldForConfirmationCount: result.heldForConfirmation,
+      failedCount: result.failed,
+      failureMessage: result.failureMessage,
+      clearFailureMessage: result.failureMessage == null,
     );
 
     // Los listados de movimientos ya pintados pueden haber quedado
     // desactualizados si algo se sincronizó recién.
     ref.invalidate(movementsProvider(MovementType.expense));
     ref.invalidate(movementsProvider(MovementType.income));
+    // Un gasto enlazado sincronizado movió saldos de deudas y cupos de
+    // tarjetas: se refrescan para no mostrar cifras viejas.
+    if (result.synced > 0) {
+      ref.invalidate(cardsProvider);
+      ref.invalidate(debtsProvider);
+    }
   }
 }

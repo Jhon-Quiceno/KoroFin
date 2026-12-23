@@ -14,6 +14,7 @@ import com.korofin.backend.card.exception.CardPurchaseOverLimitException;
 import com.korofin.backend.card.exception.InstallmentAmountTooLowException;
 import com.korofin.backend.debt.exception.DebtPaymentExceedsBalanceException;
 import com.korofin.backend.expense.exception.DuplicateCategoryException;
+import com.korofin.backend.expense.exception.LinkedExpenseModificationException;
 import com.korofin.backend.integration.exception.TelegramImplausibleMovementException;
 import com.korofin.backend.integration.exception.TelegramInvalidLinkCodeException;
 import com.korofin.backend.integration.exception.TelegramRateLimitExceededException;
@@ -76,6 +77,14 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(DuplicateCategoryException.class)
     public ResponseEntity<ErrorResponse> handleDuplicateCategory(
             DuplicateCategoryException ex,
+            HttpServletRequest request
+    ) {
+        return buildErrorResponse(HttpStatus.CONFLICT, ex.getMessage(), request.getRequestURI());
+    }
+
+    @ExceptionHandler(LinkedExpenseModificationException.class)
+    public ResponseEntity<ErrorResponse> handleLinkedExpenseModification(
+            LinkedExpenseModificationException ex,
             HttpServletRequest request
     ) {
         return buildErrorResponse(HttpStatus.CONFLICT, ex.getMessage(), request.getRequestURI());

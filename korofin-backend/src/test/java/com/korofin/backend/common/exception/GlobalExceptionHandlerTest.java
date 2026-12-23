@@ -1,6 +1,7 @@
 package com.korofin.backend.common.exception;
 
 import com.korofin.backend.expense.exception.DuplicateCategoryException;
+import com.korofin.backend.expense.exception.LinkedExpenseModificationException;
 import com.korofin.backend.integration.exception.TelegramChatNotLinkedException;
 import com.korofin.backend.integration.exception.TelegramImplausibleMovementException;
 import com.korofin.backend.integration.exception.TelegramInvalidLinkCodeException;
@@ -53,6 +54,20 @@ class GlobalExceptionHandlerTest {
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
         assertThat(response.getBody()).isNotNull();
         assertThat(response.getBody().message()).isEqualTo("ya existe una categoría con ese nombre y tipo");
+    }
+
+    @Test
+    void handleLinkedExpenseModificationReturns409WithTheExceptionMessage() {
+        Mockito.when(request.getRequestURI()).thenReturn("/api/expenses/5");
+
+        ResponseEntity<ErrorResponse> response = handler.handleLinkedExpenseModification(
+                new LinkedExpenseModificationException(), request);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(response.getBody()).isNotNull();
+        assertThat(response.getBody().status()).isEqualTo(409);
+        assertThat(response.getBody().path()).isEqualTo("/api/expenses/5");
+        assertThat(response.getBody().message()).isEqualTo(new LinkedExpenseModificationException().getMessage());
     }
 
     @Test

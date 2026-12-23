@@ -31,6 +31,8 @@ class Movement {
     this.categoryId,
     this.categoryName,
     this.paymentMethod,
+    this.debtPaymentId,
+    this.cardMovementId,
   });
 
   final int id;
@@ -43,6 +45,14 @@ class Movement {
 
   /// Solo en gastos; `null` en ingresos.
   final PaymentMethod? paymentMethod;
+
+  /// Abono de deuda o compra de tarjeta enlazados a este gasto (solo gastos).
+  final int? debtPaymentId;
+  final int? cardMovementId;
+
+  /// Un gasto enlazado no admite cambiar monto, fecha ni medio de pago, ni
+  /// borrarse: el backend lo rechaza con 409 (se corrige desde la deuda/tarjeta).
+  bool get isLinked => debtPaymentId != null || cardMovementId != null;
 
   bool get isIncome => type == MovementType.income;
 
@@ -62,6 +72,8 @@ class Movement {
         categoryId: (json['categoryId'] as num?)?.toInt(),
         categoryName: json['categoryName'] as String?,
         paymentMethod: PaymentMethod.fromWire(json['paymentMethod'] as String?),
+        debtPaymentId: (json['debtPaymentId'] as num?)?.toInt(),
+        cardMovementId: (json['cardMovementId'] as num?)?.toInt(),
       );
 
   factory Movement.fromIncomeJson(Map<String, dynamic> json) => Movement(
@@ -84,6 +96,9 @@ class MovementDraft {
     this.description,
     this.categoryId,
     this.paymentMethod,
+    this.cardId,
+    this.installmentCount,
+    this.debtId,
   });
 
   final double amount;
@@ -92,6 +107,14 @@ class MovementDraft {
   final int? categoryId;
   final PaymentMethod? paymentMethod;
 
+  /// Enlaces opcionales (solo gastos, mutuamente excluyentes): compra con
+  /// tarjeta de crédito (con cuotas opcionales) o abono a una deuda.
+  final int? cardId;
+  final int? installmentCount;
+  final int? debtId;
+
+  bool get hasLink => cardId != null || debtId != null;
+
   Map<String, dynamic> toExpenseJson() => <String, dynamic>{
         'amount': amount,
         if (description != null && description!.isNotEmpty)
@@ -99,6 +122,9 @@ class MovementDraft {
         'date': isoDate(date),
         'paymentMethod': (paymentMethod ?? PaymentMethod.cash).wire,
         if (categoryId != null) 'categoryId': categoryId,
+        if (cardId != null) 'cardId': cardId,
+        if (installmentCount != null) 'installmentCount': installmentCount,
+        if (debtId != null) 'debtId': debtId,
       };
 
   Map<String, dynamic> toIncomeJson() => <String, dynamic>{

@@ -1,5 +1,7 @@
 package com.korofin.backend.expense.mapper;
 
+import com.korofin.backend.card.entity.CardMovement;
+import com.korofin.backend.debt.entity.DebtPayment;
 import com.korofin.backend.expense.dto.ExpenseRequest;
 import com.korofin.backend.expense.dto.ExpenseResponse;
 import com.korofin.backend.expense.entity.Category;
@@ -51,6 +53,64 @@ class ExpenseMapperTest {
 
         assertThat(response.categoryId()).isNull();
         assertThat(response.categoryName()).isNull();
+    }
+
+    @Test
+    void toResponseExposesDebtPaymentIdAndCardMovementIdWhenLinked() {
+        DebtPayment payment = new DebtPayment();
+        payment.setId(40L);
+        CardMovement movement = new CardMovement();
+        movement.setId(30L);
+
+        Expense debtExpense = new Expense();
+        debtExpense.setId(1L);
+        debtExpense.setAmount(new BigDecimal("100"));
+        debtExpense.setDate(LocalDate.of(2026, 1, 10));
+        debtExpense.setPaymentMethod(PaymentMethodType.OTHER);
+        debtExpense.setDebtPayment(payment);
+
+        Expense cardExpense = new Expense();
+        cardExpense.setId(2L);
+        cardExpense.setAmount(new BigDecimal("100"));
+        cardExpense.setDate(LocalDate.of(2026, 1, 10));
+        cardExpense.setPaymentMethod(PaymentMethodType.CREDIT_CARD);
+        cardExpense.setCardMovement(movement);
+
+        ExpenseResponse debtResponse = mapper.toResponse(debtExpense);
+        ExpenseResponse cardResponse = mapper.toResponse(cardExpense);
+
+        assertThat(debtResponse.debtPaymentId()).isEqualTo(40L);
+        assertThat(debtResponse.cardMovementId()).isNull();
+        assertThat(cardResponse.cardMovementId()).isEqualTo(30L);
+        assertThat(cardResponse.debtPaymentId()).isNull();
+    }
+
+    @Test
+    void toResponseLeavesLinkIdsNullForAManualExpense() {
+        Expense expense = new Expense();
+        expense.setId(1L);
+        expense.setAmount(new BigDecimal("5000"));
+        expense.setDate(LocalDate.of(2026, 1, 10));
+        expense.setPaymentMethod(PaymentMethodType.CASH);
+
+        ExpenseResponse response = mapper.toResponse(expense);
+
+        assertThat(response.debtPaymentId()).isNull();
+        assertThat(response.cardMovementId()).isNull();
+    }
+
+    @Test
+    void toEntityIgnoresTheLinkFieldsOfTheRequest() {
+        ExpenseRequest request = new ExpenseRequest(
+                new BigDecimal("1000"), "Nota", LocalDate.of(2026, 1, 1), PaymentMethodType.CREDIT_CARD, null,
+                7L, 3, null
+        );
+
+        Expense expense = mapper.toEntity(request);
+
+        assertThat(expense.getCardMovement()).isNull();
+        assertThat(expense.getDebtPayment()).isNull();
+        assertThat(expense.getAmount()).isEqualTo(new BigDecimal("1000"));
     }
 
     @Test

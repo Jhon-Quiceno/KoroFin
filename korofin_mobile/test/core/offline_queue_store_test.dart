@@ -104,6 +104,60 @@ void main() {
     expect(forUser2.any((m) => m.userId == 1), isFalse);
   });
 
+  test('cardId, installmentCount y debtId sobreviven a recrear el store',
+      () async {
+    final store = openStore();
+    await store.enqueue(
+      userId: 1,
+      type: MovementType.expense,
+      draft: MovementDraft(
+        amount: 500,
+        date: DateTime(2026, 9, 1),
+        paymentMethod: PaymentMethod.creditCard,
+        cardId: 3,
+        installmentCount: 12,
+      ),
+      createdAt: DateTime(2026, 9, 1),
+    );
+    await store.enqueue(
+      userId: 1,
+      type: MovementType.expense,
+      draft: MovementDraft(
+        amount: 700,
+        date: DateTime(2026, 9, 1),
+        paymentMethod: PaymentMethod.cash,
+        debtId: 9,
+      ),
+      createdAt: DateTime(2026, 9, 1),
+    );
+
+    final List<QueuedMovement> pending = await openStore().pendingFor(1);
+
+    expect(pending[0].draft.cardId, 3);
+    expect(pending[0].draft.installmentCount, 12);
+    expect(pending[0].draft.debtId, isNull);
+    expect(pending[1].draft.debtId, 9);
+    expect(pending[1].draft.cardId, isNull);
+  });
+
+  test('markFailed conserva el mensaje del backend y retiene la entrada',
+      () async {
+    final store = openStore();
+    final int id = await store.enqueue(
+      userId: 1,
+      type: MovementType.expense,
+      draft: draftOf(),
+      createdAt: DateTime(2026, 9, 1),
+    );
+
+    await store.markFailed(id, 'Cupo insuficiente');
+
+    final QueuedMovement item = (await openStore().pendingFor(1)).single;
+    expect(item.failureMessage, 'Cupo insuficiente');
+    expect(item.needsConfirmation, isTrue);
+    expect(item.alreadySent, isFalse);
+  });
+
   test('un ingreso sin método de pago se reconstruye como null, no CASH',
       () async {
     final store = openStore();

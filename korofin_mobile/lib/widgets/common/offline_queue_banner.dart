@@ -18,11 +18,16 @@ class OfflineQueueBanner extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final OfflineQueueState state = ref.watch(offlineQueueControllerProvider);
     final bool hasDiscarded = state.lastDiscardedCount > 0;
+    final bool hasFailed = state.failedCount > 0;
     if (!state.hasPending && !hasDiscarded) return const SizedBox.shrink();
 
     final koro = context.koroColors;
     final String message = state.syncing
         ? 'Sincronizando ${state.pendingCount} movimiento(s)...'
+        : hasFailed
+            ? '${state.failedCount} gasto(s) no se pudieron registrar: '
+                '${state.failureMessage ?? 'el servidor los rechazó'}. '
+                'Corregí lo necesario y tocá Sincronizar para reintentar.'
         : hasDiscarded
             ? '${state.lastDiscardedCount} movimiento(s) no se pudieron '
                 'sincronizar y se perdieron. Volvé a registrarlos.'

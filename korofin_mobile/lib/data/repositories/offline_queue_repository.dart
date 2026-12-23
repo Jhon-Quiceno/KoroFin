@@ -11,16 +11,26 @@ class SyncResult {
     required this.synced,
     required this.discarded,
     this.heldForConfirmation = 0,
+    this.failed = 0,
+    this.failureMessage,
   });
 
   final int synced;
   final int discarded;
 
+  /// Gastos enlazados que el backend rechazó con 409 (cupo o saldo excedido):
+  /// siguen en la cola con su mensaje, a la espera de que el usuario decida.
+  final int failed;
+
+  /// Mensaje del backend del primer fallo, para mostrárselo al usuario.
+  final String? failureMessage;
+
   /// Ambiguas (ver `ApiException.ambiguousAfterSend`), a la espera de
   /// confirmación manual del usuario antes de reintentar.
   final int heldForConfirmation;
 
-  bool get hadActivity => synced > 0 || discarded > 0 || heldForConfirmation > 0;
+  bool get hadActivity =>
+      synced > 0 || discarded > 0 || heldForConfirmation > 0 || failed > 0;
 }
 
 /// Cola de altas de gasto/ingreso creadas sin conexión (alcance acotado: solo
@@ -42,6 +52,9 @@ class SyncResult {
 /// - **Borrado local fallido tras un envío exitoso**: el backend SÍ lo creó,
 ///   solo falló sacarlo de la cola. Se marca `alreadySent`: un reintento
 ///   manual solo reintenta el borrado, nunca vuelve a mandar el pedido.
+/// - **400/409 en un gasto enlazado a tarjeta/deuda** (cupo o saldo excedido): no
+///   se descarta; queda marcado como fallido con el mensaje del backend y solo
+///   un reintento manual lo vuelve a mandar.
 /// - **Fallo permanente del servidor** (400/404/409/422): el backend ya
 ///   respondió que el contenido en sí es inválido (ej. la categoría elegida
 ///   offline ya no existe). Reintentar nunca lo va a arreglar, así que esa
@@ -117,12 +130,19 @@ class OfflineQueueRepository {
     int synced = 0;
     int discarded = 0;
     int heldForConfirmation = 0;
+    int failed = 0;
+    String? failureMessage;
 
     final List<QueuedMovement> queued = await _store.pendingFor(userId);
     for (final QueuedMovement item in queued) {
       if (item.needsConfirmation) {
         if (!includeHeldForConfirmation) {
-          heldForConfirmation++;
+          if (item.hasFailed) {
+            failed++;
+            failureMessage ??= item.failureMessage;
+          } else {
+            heldForConfirmation++;
+          }
           continue;
         }
         if (item.alreadySent) {
@@ -160,6 +180,16 @@ class OfflineQueueRepository {
         if (error.isUnauthorized) {
           break;
         }
+        if ((error.statusCode == 400 || error.statusCode == 409) &&
+            item.draft.hasLink) {
+          // Cupo o saldo excedido (400 con mensaje de negocio; 409 por si el
+          // backend lo usa para conflictos de enlace): no se pierde en silencio, el usuario
+          // decide (por ejemplo, tras pagar la tarjeta, reintentar a mano).
+          await _store.markFailed(item.id, error.message);
+          failed++;
+          failureMessage ??= error.message;
+          continue;
+        }
         if (_isPermanentFailure(error)) {
           await _store.remove(item.id);
           discarded++;
@@ -178,6 +208,8 @@ class OfflineQueueRepository {
       synced: synced,
       discarded: discarded,
       heldForConfirmation: heldForConfirmation,
+      failed: failed,
+      failureMessage: failureMessage,
     );
   }
 
