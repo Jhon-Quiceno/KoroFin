@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/date_symbol_data_local.dart';
 
+import 'core/errors/error_reporter.dart';
 import 'routes/app_router.dart';
 import 'screens/shell/splash_screen.dart';
 import 'state/auth/auth_controller.dart';
@@ -12,7 +13,12 @@ import 'theme/theme_controller.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await initializeDateFormatting('es_CO');
-  runApp(const ProviderScope(child: KoroFinApp()));
+  final ProviderContainer container = ProviderContainer();
+  ErrorReporter.of(container).install();
+  runApp(UncontrolledProviderScope(
+    container: container,
+    child: const KoroFinApp(),
+  ));
 }
 
 /// KoroFin — Finanzas personales, más claras.

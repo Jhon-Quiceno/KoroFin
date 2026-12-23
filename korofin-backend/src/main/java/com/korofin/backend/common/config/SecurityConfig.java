@@ -59,7 +59,9 @@ public class SecurityConfig {
                     "/actuator/health",
                     // Liveness no consulta la base de datos: lo usa el ping externo que mantiene
                     // despierto el backend sin encender Neon.
-                    "/actuator/health/liveness"
+                    "/actuator/health/liveness",
+                    // Solo dice qué commit está publicado; lo usa la vigilancia de despliegues.
+                    "/api/version"
                 ).permitAll()
                 .anyRequest().authenticated()
             )

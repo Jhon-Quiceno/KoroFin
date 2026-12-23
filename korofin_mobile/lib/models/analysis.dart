@@ -70,6 +70,18 @@ class AnalysisSummary {
   final List<CategoryTotal> topExpenseCategories;
   final List<MonthlyTotal> monthlySeries;
 
+  /// Mes anterior dentro de la serie, o `null` si no tuvo movimientos: comparar
+  /// contra un mes vacío no diría nada.
+  MonthlyTotal? get previousMonth {
+    final DateTime previous = DateTime(year, month - 1);
+    for (final MonthlyTotal m in monthlySeries) {
+      if (m.year == previous.year && m.month == previous.month) {
+        return m.income == 0 && m.expense == 0 ? null : m;
+      }
+    }
+    return null;
+  }
+
   factory AnalysisSummary.fromJson(Map<String, dynamic> json) => AnalysisSummary(
         year: (json['periodYear'] as num).toInt(),
         month: (json['periodMonth'] as num).toInt(),
