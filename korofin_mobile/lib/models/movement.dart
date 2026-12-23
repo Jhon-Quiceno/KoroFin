@@ -33,6 +33,7 @@ class Movement {
     this.paymentMethod,
     this.debtPaymentId,
     this.cardMovementId,
+    this.accountMovementId,
   });
 
   final int id;
@@ -50,9 +51,15 @@ class Movement {
   final int? debtPaymentId;
   final int? cardMovementId;
 
-  /// Un gasto enlazado no admite cambiar monto, fecha ni medio de pago, ni
-  /// borrarse: el backend lo rechaza con 409 (se corrige desde la deuda/tarjeta).
-  bool get isLinked => debtPaymentId != null || cardMovementId != null;
+  /// Asiento de la cuenta de la que salió (gasto) o a la que entró (ingreso).
+  final int? accountMovementId;
+
+  /// Un movimiento enlazado no admite cambiar monto, fecha ni medio de pago, ni
+  /// borrarse: el backend lo rechaza con 409 (el libro enlazado es inmutable).
+  bool get isLinked =>
+      debtPaymentId != null || cardMovementId != null || isLinkedToAccount;
+
+  bool get isLinkedToAccount => accountMovementId != null;
 
   bool get isIncome => type == MovementType.income;
 
@@ -74,6 +81,7 @@ class Movement {
         paymentMethod: PaymentMethod.fromWire(json['paymentMethod'] as String?),
         debtPaymentId: (json['debtPaymentId'] as num?)?.toInt(),
         cardMovementId: (json['cardMovementId'] as num?)?.toInt(),
+        accountMovementId: (json['accountMovementId'] as num?)?.toInt(),
       );
 
   factory Movement.fromIncomeJson(Map<String, dynamic> json) => Movement(
@@ -84,6 +92,7 @@ class Movement {
         description: json['description'] as String?,
         categoryId: (json['categoryId'] as num?)?.toInt(),
         categoryName: json['categoryName'] as String?,
+        accountMovementId: (json['accountMovementId'] as num?)?.toInt(),
       );
 }
 
@@ -99,6 +108,7 @@ class MovementDraft {
     this.cardId,
     this.installmentCount,
     this.debtId,
+    this.accountId,
   });
 
   final double amount;
@@ -113,7 +123,11 @@ class MovementDraft {
   final int? installmentCount;
   final int? debtId;
 
-  bool get hasLink => cardId != null || debtId != null;
+  /// Cuenta de la que sale el gasto o a la que entra el ingreso. En un gasto es
+  /// excluyente con [cardId] y [debtId].
+  final int? accountId;
+
+  bool get hasLink => cardId != null || debtId != null || accountId != null;
 
   Map<String, dynamic> toExpenseJson() => <String, dynamic>{
         'amount': amount,
@@ -125,6 +139,7 @@ class MovementDraft {
         if (cardId != null) 'cardId': cardId,
         if (installmentCount != null) 'installmentCount': installmentCount,
         if (debtId != null) 'debtId': debtId,
+        if (accountId != null) 'accountId': accountId,
       };
 
   Map<String, dynamic> toIncomeJson() => <String, dynamic>{
@@ -133,6 +148,7 @@ class MovementDraft {
           'description': description,
         'date': isoDate(date),
         if (categoryId != null) 'categoryId': categoryId,
+        if (accountId != null) 'accountId': accountId,
       };
 
   static String isoDate(DateTime d) =>

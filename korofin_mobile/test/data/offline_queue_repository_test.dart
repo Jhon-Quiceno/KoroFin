@@ -51,6 +51,18 @@ MovementDraft _draft() =>
     MovementDraft(amount: 1000, date: DateTime(2026, 9, 1));
 
 /// Simula que borrar de la cola local falla (I/O, disco lleno).
+class _RejectingIncomeRepository implements IncomeRepository {
+  @override
+  Future<Movement> create(MovementDraft draft) async =>
+      throw const ApiException(
+        message: 'La cuenta está archivada',
+        statusCode: 400,
+      );
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => throw UnimplementedError();
+}
+
 class _RemoveFailingStore extends InMemoryOfflineQueueStore {
   bool failNextRemove = true;
 
@@ -462,6 +474,37 @@ void main() {
       },
     );
   }
+
+  test(
+    'un 400 en un ingreso con cuenta se conserva con su mensaje',
+    () async {
+      final store = InMemoryOfflineQueueStore();
+      await store.enqueue(
+        userId: 1,
+        type: MovementType.income,
+        draft: MovementDraft(
+          amount: 1000,
+          date: DateTime(2026, 9, 1),
+          accountId: 4,
+        ),
+        createdAt: DateTime(2026, 9, 1),
+      );
+      final repo = OfflineQueueRepository(
+        store,
+        _ScriptedExpenseRepository(<Object>[]),
+        _RejectingIncomeRepository(),
+      );
+
+      final SyncResult result = await repo.sync(1);
+
+      expect(result.discarded, 0);
+      expect(result.failed, 1);
+      expect(
+        (await store.pendingFor(1)).single.failureMessage,
+        'La cuenta está archivada',
+      );
+    },
+  );
 
   test(
     'un 409 en un gasto sin enlaces sigue descartándose como antes',

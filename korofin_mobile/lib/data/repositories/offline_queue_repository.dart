@@ -52,7 +52,7 @@ class SyncResult {
 /// - **Borrado local fallido tras un envío exitoso**: el backend SÍ lo creó,
 ///   solo falló sacarlo de la cola. Se marca `alreadySent`: un reintento
 ///   manual solo reintenta el borrado, nunca vuelve a mandar el pedido.
-/// - **400/409 en un gasto enlazado a tarjeta/deuda** (cupo o saldo excedido): no
+/// - **400/409 en un movimiento enlazado a tarjeta/deuda/cuenta** (cupo o saldo excedido): no
 ///   se descarta; queda marcado como fallido con el mensaje del backend y solo
 ///   un reintento manual lo vuelve a mandar.
 /// - **Fallo permanente del servidor** (400/404/409/422): el backend ya

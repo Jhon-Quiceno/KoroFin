@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/providers.dart';
 import '../../models/movement.dart';
+import '../accounts/accounts_controller.dart';
 import '../auth/auth_controller.dart';
 import '../auth/auth_state.dart';
 import '../cards/cards_controller.dart';
@@ -96,11 +97,13 @@ class OfflineQueueController extends Notifier<OfflineQueueState> {
     // desactualizados si algo se sincronizó recién.
     ref.invalidate(movementsProvider(MovementType.expense));
     ref.invalidate(movementsProvider(MovementType.income));
-    // Un gasto enlazado sincronizado movió saldos de deudas y cupos de
-    // tarjetas: se refrescan para no mostrar cifras viejas.
+    // Un movimiento enlazado sincronizado movió saldos de deudas y cuentas y
+    // cupos de tarjetas: se refrescan para no mostrar cifras viejas.
     if (result.synced > 0) {
       ref.invalidate(cardsProvider);
       ref.invalidate(debtsProvider);
+      ref.invalidate(accountsProvider);
+      ref.invalidate(accountDetailProvider);
     }
   }
 }

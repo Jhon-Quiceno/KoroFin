@@ -81,7 +81,7 @@ class SqfliteOfflineQueueStore implements OfflineQueueStore {
         path ?? join(await getDatabasesPath(), 'korofin_offline_queue.db');
     final Database db = await openDatabase(
       dbPath,
-      version: 4,
+      version: 5,
       onCreate: (db, version) => db.execute(
         'CREATE TABLE $_table ('
         'id INTEGER PRIMARY KEY AUTOINCREMENT, '
@@ -99,6 +99,7 @@ class SqfliteOfflineQueueStore implements OfflineQueueStore {
         'card_id INTEGER, '
         'installment_count INTEGER, '
         'debt_id INTEGER, '
+        'account_id INTEGER, '
         'failure_message TEXT'
         ')',
       ),
@@ -122,6 +123,9 @@ class SqfliteOfflineQueueStore implements OfflineQueueStore {
           await db.execute('ALTER TABLE $_table ADD COLUMN debt_id INTEGER');
           await db
               .execute('ALTER TABLE $_table ADD COLUMN failure_message TEXT');
+        }
+        if (oldVersion < 5) {
+          await db.execute('ALTER TABLE $_table ADD COLUMN account_id INTEGER');
         }
       },
     );
@@ -148,6 +152,7 @@ class SqfliteOfflineQueueStore implements OfflineQueueStore {
       'card_id': draft.cardId,
       'installment_count': draft.installmentCount,
       'debt_id': draft.debtId,
+      'account_id': draft.accountId,
       'created_at': createdAt.toIso8601String(),
       'attempt_count': 0,
     });
@@ -247,6 +252,7 @@ class SqfliteOfflineQueueStore implements OfflineQueueStore {
         cardId: row['card_id'] as int?,
         installmentCount: row['installment_count'] as int?,
         debtId: row['debt_id'] as int?,
+        accountId: row['account_id'] as int?,
       ),
       failureMessage: row['failure_message'] as String?,
       createdAt: DateTime.parse(row['created_at']! as String),

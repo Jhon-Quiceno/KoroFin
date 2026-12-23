@@ -8,6 +8,7 @@ import '../../data/repositories/expense_repository.dart';
 import '../../data/repositories/income_repository.dart';
 import '../../models/movement.dart';
 import '../../models/page_response.dart';
+import '../accounts/accounts_controller.dart';
 import '../auth/auth_controller.dart';
 import '../cards/cards_controller.dart';
 import '../debts/debts_controller.dart';
@@ -121,8 +122,9 @@ class MovementsController
     }
   }
 
-  /// Un gasto con `cardId`/`debtId` movió el cupo de una tarjeta o el saldo de
-  /// una deuda en el backend: se refrescan sus listas y detalles.
+  /// Un movimiento con `cardId`/`debtId`/`accountId` movió el cupo de una
+  /// tarjeta o el saldo de una deuda o cuenta en el backend: se refrescan sus
+  /// listas y detalles.
   void _invalidateLinked(MovementDraft draft) {
     final int? cardId = draft.cardId;
     if (cardId != null) {
@@ -133,6 +135,11 @@ class MovementsController
     if (debtId != null) {
       ref.invalidate(debtsProvider);
       ref.invalidate(debtDetailProvider(debtId));
+    }
+    final int? accountId = draft.accountId;
+    if (accountId != null) {
+      ref.invalidate(accountsProvider);
+      ref.invalidate(accountDetailProvider(accountId));
     }
   }
 
