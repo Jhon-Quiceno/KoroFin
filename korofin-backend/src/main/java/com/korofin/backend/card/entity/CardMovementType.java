@@ -5,7 +5,7 @@ package com.korofin.backend.card.entity;
  *
  * <p>{@link CreditCard#getCurrentBalance()} es siempre la suma con signo de todos los
  * movimientos: {@code PURCHASE}, {@code INSTALLMENT_PURCHASE}, {@code INTEREST} y {@code FEE} lo
- * incrementan; {@code PAYMENT} lo decrementa. El monto del movimiento siempre se guarda positivo
+ * incrementan; {@code PAYMENT} y {@code REVERSAL} (compra anulada) lo decrementan. El monto del movimiento siempre se guarda positivo
  * — es este tipo, y no el signo, el que determina el efecto sobre el saldo.
  *
  * <p>Se persiste como {@code VARCHAR} + {@code CHECK}, misma convención que
@@ -16,5 +16,6 @@ public enum CardMovementType {
     INSTALLMENT_PURCHASE,
     PAYMENT,
     INTEREST,
-    FEE
+    FEE,
+    REVERSAL
 }

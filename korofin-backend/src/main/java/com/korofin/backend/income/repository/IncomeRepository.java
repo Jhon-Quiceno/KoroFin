@@ -5,6 +5,7 @@ import com.korofin.backend.common.repository.MonthlyTotalProjection;
 import com.korofin.backend.common.repository.UserLastActivityProjection;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -23,6 +24,14 @@ import java.util.Optional;
 public interface IncomeRepository extends JpaRepository<Income, Long>, JpaSpecificationExecutor<Income> {
 
     Optional<Income> findByIdAndUser_Id(Long id, Long userId);
+
+    /**
+     * Borra en un solo {@code DELETE} y dice si había algo que borrar: de dos anulaciones
+     * simultáneas solo una obtiene {@code 1}, así que el saldo se devuelve una sola vez.
+     */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("DELETE FROM Income i WHERE i.id = :id AND i.user.id = :userId")
+    int deleteOwned(@Param("id") Long id, @Param("userId") Long userId);
 
     /**
      * Ingresos del usuario en {@code [start, end]} (inclusive), usado por {@code DuplicateDetector}

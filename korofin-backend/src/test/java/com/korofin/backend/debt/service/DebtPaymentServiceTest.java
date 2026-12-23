@@ -10,6 +10,7 @@ import com.korofin.backend.user.entity.User;
 import com.korofin.backend.debt.exception.DebtNotFoundException;
 import com.korofin.backend.debt.exception.DebtPaymentExceedsBalanceException;
 import com.korofin.backend.debt.mapper.DebtPaymentMapper;
+import com.korofin.backend.debt.repository.DebtChargeRepository;
 import com.korofin.backend.debt.repository.DebtPaymentRepository;
 import com.korofin.backend.debt.repository.DebtRepository;
 import com.korofin.backend.expense.repository.ExpenseRepository;
@@ -49,6 +50,9 @@ class DebtPaymentServiceTest {
     private DebtPaymentRepository debtPaymentRepository;
 
     @Mock
+    private DebtChargeRepository debtChargeRepository;
+
+    @Mock
     private DebtRepository debtRepository;
 
     @Mock
@@ -69,7 +73,7 @@ class DebtPaymentServiceTest {
 
     private void buildService() {
         debtPaymentService = new DebtPaymentService(
-                debtPaymentRepository, debtRepository, expenseRepository,
+                debtPaymentRepository, debtChargeRepository, debtRepository, expenseRepository,
                 userRepository, debtPaymentMapper, FIXED_CLOCK
         );
     }

@@ -1,6 +1,8 @@
 package com.korofin.backend.expense.service;
 
 import com.korofin.backend.account.entity.AccountMovement;
+import com.korofin.backend.card.entity.CardMovement;
+import com.korofin.backend.debt.entity.DebtPayment;
 import com.korofin.backend.account.service.AccountMovementService;
 import com.korofin.backend.card.service.CardMovementService;
 import com.korofin.backend.debt.service.DebtPaymentService;
@@ -165,6 +167,33 @@ public class ExpenseService {
         expenseRepository.delete(expense);
     }
 
+    /**
+     * Anula el gasto: lo borra y, si está ligado a una tarjeta, deuda o cuenta, revierte su efecto
+     * en el saldo con un asiento inverso, todo en la misma transacción. Es la salida que
+     * {@link #deleteExpense} no ofrece para un gasto enlazado.
+     */
+    @Transactional
+    public void voidExpense(Long expenseId) {
+        Long userId = SecurityUtils.getCurrentUserId();
+        Expense expense = findOwnedExpense(expenseId, userId);
+        CardMovement purchase = expense.getCardMovement();
+        DebtPayment payment = expense.getDebtPayment();
+        AccountMovement withdrawal = expense.getAccountMovement();
+
+        if (expenseRepository.deleteOwned(expenseId, userId) == 0) {
+            throw expenseNotFound();
+        }
+        if (purchase != null) {
+            cardMovementService.reversePurchase(purchase.getId());
+        }
+        if (payment != null) {
+            debtPaymentService.reversePayment(payment.getId());
+        }
+        if (withdrawal != null) {
+            accountMovementService.reverseMovement(userId, withdrawal.getId());
+        }
+    }
+
     private boolean isLinked(Expense expense) {
         return expense.getDebtPayment() != null
                 || expense.getCardMovement() != null
@@ -224,7 +253,11 @@ public class ExpenseService {
 
     private Expense findOwnedExpense(Long expenseId, Long userId) {
         return expenseRepository.findByIdAndUser_Id(expenseId, userId)
-                .orElseThrow(() -> new ResourceNotFoundException("Gasto no encontrado"));
+                .orElseThrow(this::expenseNotFound);
+    }
+
+    private ResourceNotFoundException expenseNotFound() {
+        return new ResourceNotFoundException("Gasto no encontrado");
     }
 
     private Category resolveOwnedCategory(Long categoryId, Long userId) {

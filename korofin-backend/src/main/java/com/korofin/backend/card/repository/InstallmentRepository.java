@@ -3,7 +3,11 @@ package com.korofin.backend.card.repository;
 import com.korofin.backend.card.entity.Installment;
 import com.korofin.backend.card.entity.InstallmentStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 
@@ -36,4 +40,15 @@ public interface InstallmentRepository extends JpaRepository<Installment, Long> 
             InstallmentStatus status,
             LocalDate dueDate
     );
+
+    /** Interés del plan que el cierre de ciclo ya sumó al saldo de la tarjeta. */
+    @Query("SELECT COALESCE(SUM(i.interestAmount), 0) FROM Installment i "
+            + "WHERE i.plan.id = :planId AND i.status = com.korofin.backend.card.entity.InstallmentStatus.BILLED")
+    BigDecimal sumBilledInterestByPlan(@Param("planId") Long planId);
+
+    /** Cancela todas las cuotas de una compra anulada para que ningún cierre las vuelva a facturar. */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("UPDATE Installment i SET i.status = com.korofin.backend.card.entity.InstallmentStatus.CANCELLED "
+            + "WHERE i.plan.id = :planId")
+    int cancelByPlan(@Param("planId") Long planId);
 }

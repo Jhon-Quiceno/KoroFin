@@ -156,9 +156,12 @@ class CreditCardDetailScreen extends ConsumerWidget {
                             'Capital ${AppFormatters.currency(i.capitalAmount)} · '
                             'Interés ${AppFormatters.currency(i.interestAmount)}'),
                         trailing: Text(
-                          i.status == InstallmentStatus.billed
-                              ? 'Facturada'
-                              : AppFormatters.shortDate(i.dueDate),
+                          switch (i.status) {
+                            InstallmentStatus.billed => 'Facturada',
+                            InstallmentStatus.cancelled => 'Anulada',
+                            InstallmentStatus.pending =>
+                              AppFormatters.shortDate(i.dueDate),
+                          },
                           style: Theme.of(context).textTheme.bodyMedium,
                         ),
                       ),

@@ -13,6 +13,7 @@ import com.korofin.backend.expense.entity.Expense;
 import com.korofin.backend.expense.entity.PaymentMethodType;
 import com.korofin.backend.card.exception.CardPaymentExceedsBalanceException;
 import com.korofin.backend.card.exception.CardPurchaseOverLimitException;
+import com.korofin.backend.card.exception.CardReversalExceedsBalanceException;
 import com.korofin.backend.card.exception.CreditCardNotFoundException;
 import com.korofin.backend.card.exception.InstallmentPlanNotFoundException;
 import com.korofin.backend.card.mapper.CardMovementMapper;
@@ -24,11 +25,13 @@ import com.korofin.backend.card.repository.InstallmentRepository;
 import com.korofin.backend.expense.repository.ExpenseRepository;
 import com.korofin.backend.user.repository.UserRepository;
 import com.korofin.backend.common.security.SecurityUtils;
+import com.korofin.backend.common.util.LedgerReversal;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.List;
@@ -248,6 +251,47 @@ public class CardMovementService {
                 null,
                 mappedResponse.createdAt()
         );
+    }
+
+    /**
+     * Revierte la compra {@code movementId} porque su gasto se anuló: descuenta del saldo el monto y
+     * el interés que sus cuotas ya hubieran generado, cancela el plan y deja un asiento
+     * {@link CardMovementType#REVERSAL}. El asiento original no se toca.
+     *
+     * <p>No valida propiedad: {@code ExpenseService#voidExpense} ya resolvió el gasto por usuario y
+     * lo borró en esta misma transacción, que un rechazo de acá revierte.
+     */
+    @Transactional
+    public void reversePurchase(Long movementId) {
+        CardMovement original = cardMovementRepository.findById(movementId)
+                .orElseThrow(CreditCardNotFoundException::new);
+        Long cardId = original.getCard().getId();
+        // Bloqueo antes de leer el interés: un cierre de ciclo en curso termina primero.
+        CreditCard card = creditCardRepository.findByIdForUpdate(cardId)
+                .orElseThrow(CreditCardNotFoundException::new);
+
+        Long planId = installmentPlanRepository.findByMovement_Id(movementId)
+                .map(InstallmentPlan::getId)
+                .orElse(null);
+        BigDecimal billedInterest = planId == null
+                ? BigDecimal.ZERO
+                : installmentRepository.sumBilledInterestByPlan(planId);
+        BigDecimal total = original.getAmount().add(billedInterest);
+
+        if (creditCardRepository.decrementBalance(cardId, total) == 0) {
+            throw new CardReversalExceedsBalanceException();
+        }
+        if (planId != null) {
+            installmentRepository.cancelByPlan(planId);
+        }
+
+        CardMovement reversal = new CardMovement();
+        reversal.setCard(card);
+        reversal.setType(CardMovementType.REVERSAL);
+        reversal.setAmount(total);
+        reversal.setDate(original.getDate());
+        reversal.setDescription(LedgerReversal.describe(original.getDescription()));
+        cardMovementRepository.save(reversal);
     }
 
     @Transactional(readOnly = true)

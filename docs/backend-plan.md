@@ -297,6 +297,11 @@ Diseño de producto en `docs/plan-evolucion.md`; esta sección documenta lo impl
   (se ajustan explícitamente en la fase 4). Para que dos traspasos opuestos (A→B y B→A) no queden
   en deadlock, los `UPDATE` de saldo se aplican siempre empezando por la cuenta de id menor.
 - **Sin cambios en esta fase:** reportes, análisis, contexto de IA y extractos.
+- **Anular (V11):** `POST /api/expenses/{id}/void` y `POST /api/incomes/{id}/void` borran el
+  movimiento y revierten el saldo del libro con un asiento inverso fechado como el original
+  (cuenta: `REVERSAL_IN`/`REVERSAL_OUT`; deuda: un cargo; tarjeta: `REVERSAL` por el monto más el
+  interés ya facturado, con las cuotas en `CANCELLED`). Rechaza con 400 si la compra ya se pagó, si
+  el dinero del ingreso ya se gastó o si la cuenta está archivada.
 
 ---
 

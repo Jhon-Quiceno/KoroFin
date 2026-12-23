@@ -431,10 +431,12 @@ class _TransactionFormSheetState extends ConsumerState<_TransactionFormSheet> {
                 const SizedBox(height: AppSpacing.md),
                 Text(
                   widget.initial!.isLinkedToAccount
-                      ? 'Está ligado a una cuenta; para corregir su saldo '
-                          'registra un ajuste desde el detalle de la cuenta'
-                      : 'Está ligado a una deuda/tarjeta; para corregirlo '
-                          'hazlo desde su detalle',
+                      ? 'Está ligado a una cuenta. Para cambiar el monto o la '
+                          'fecha, anúlalo (deslízalo en Movimientos) y '
+                          'regístralo de nuevo'
+                      : 'Está ligado a una deuda/tarjeta. Para cambiar el '
+                          'monto o la fecha, anúlalo (deslízalo en '
+                          'Movimientos) y regístralo de nuevo',
                   style: AppTextStyles.bodyMedium(koro.mutedForeground),
                 ),
               ],

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
+import 'package:korofin_mobile/core/network/api_exception.dart';
 import 'package:korofin_mobile/data/repositories/expense_repository.dart';
 import 'package:korofin_mobile/data/repositories/income_repository.dart';
 import 'package:korofin_mobile/models/movement.dart';
@@ -12,6 +13,16 @@ import 'package:korofin_mobile/theme/app_theme.dart';
 
 class _Expenses implements ExpenseRepository {
   final List<int> deleted = <int>[];
+  final List<int> voided = <int>[];
+  bool goneInBackend = false;
+  ApiException? voidError;
+
+  @override
+  Future<void> voidMovement(int id) async {
+    final ApiException? e = voidError;
+    if (e != null) throw e;
+    voided.add(id);
+  }
 
   @override
   Future<PageResponse<Movement>> list({
@@ -43,7 +54,9 @@ class _Expenses implements ExpenseRepository {
       ),
     ];
     return PageResponse<Movement>(
-        content: items,
+        content: goneInBackend
+            ? items.where((m) => m.id != 2).toList()
+            : items,
         page: 0,
         totalElements: 2,
         totalPages: 1,
@@ -77,12 +90,13 @@ void main() {
     await initializeDateFormatting('es_CO');
   });
 
-  testWidgets('deslizar un gasto enlazado no lo borra y avisa por qué',
-      (tester) async {
+  late _Expenses expenses;
+
+  Future<void> pump(WidgetTester tester) async {
     tester.view.physicalSize = const Size(900, 3000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    final _Expenses expenses = _Expenses();
+    expenses = _Expenses();
 
     await tester.pumpWidget(ProviderScope(
       overrides: <Override>[
@@ -95,18 +109,76 @@ void main() {
       ),
     ));
     await tester.pumpAndSettle();
+  }
 
-    await tester.drag(find.text('Enlazado'), const Offset(-600, 0));
+  Future<void> swipe(WidgetTester tester, String text) async {
+    await tester.drag(find.text(text), const Offset(-600, 0));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('deslizar un gasto enlazado lo anula, no lo borra',
+      (tester) async {
+    await pump(tester);
+    await swipe(tester, 'Enlazado');
+    expect(find.text('¿Anular el gasto?'), findsOneWidget);
+    expect(find.textContaining('la tarjeta recupera ese cupo'), findsOneWidget);
+
+    await tester.tap(find.text('Anular'));
     await tester.pumpAndSettle();
 
+    expect(expenses.voided, <int>[2]);
     expect(expenses.deleted, isEmpty);
-    expect(find.textContaining('Está ligado a una deuda/tarjeta'),
-        findsOneWidget);
-    expect(find.text('¿Borrar el movimiento?'), findsNothing);
+    expect(find.text('Enlazado'), findsNothing);
+    expect(find.text('Libre'), findsOneWidget);
+  });
 
-    // Un gasto sin enlaces sigue pidiendo confirmación como antes.
-    await tester.drag(find.text('Libre'), const Offset(-600, 0));
+  testWidgets('cancelar la anulación no cambia nada', (tester) async {
+    await pump(tester);
+    await swipe(tester, 'Enlazado');
+    await tester.tap(find.text('Cancelar'));
     await tester.pumpAndSettle();
+
+    expect(expenses.voided, isEmpty);
+    expect(find.text('Enlazado'), findsOneWidget);
+  });
+
+  testWidgets('si el backend rechaza, el gasto se queda y se explica',
+      (tester) async {
+    await pump(tester);
+    expenses.voidError =
+        const ApiException(message: 'Ya tiene pagos', statusCode: 400);
+    await swipe(tester, 'Enlazado');
+    await tester.tap(find.text('Anular'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Ya tiene pagos'), findsOneWidget);
+    expect(find.text('Enlazado'), findsOneWidget);
+  });
+
+  testWidgets('si no llega respuesta pero sí se anuló, la fila desaparece',
+      (tester) async {
+    await pump(tester);
+    expenses
+      ..goneInBackend = true
+      ..voidError = const ApiException(
+          message: 'Sin respuesta', isNetworkError: true);
+    await swipe(tester, 'Enlazado');
+    await tester.tap(find.text('Anular'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Enlazado'), findsNothing);
+    expect(find.text('Libre'), findsOneWidget);
+  });
+
+  testWidgets('un gasto sin enlaces sigue borrándose como antes',
+      (tester) async {
+    await pump(tester);
+    await swipe(tester, 'Libre');
     expect(find.text('¿Borrar el movimiento?'), findsOneWidget);
+    await tester.tap(find.text('Borrar'));
+    await tester.pumpAndSettle();
+
+    expect(expenses.deleted, <int>[1]);
+    expect(expenses.voided, isEmpty);
   });
 }

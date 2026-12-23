@@ -8,6 +8,7 @@ Diseño completo: docs/plan-evolucion.md (fases 1-4)
 - S3: Un gasto es un solo registro: el asiento de la deuda, tarjeta o cuenta se enlaza al mismo gasto, nunca se crea un segundo gasto por el mismo dinero.
 - S4: Los traspasos entre cuentas no cuentan como gasto ni ingreso.
 - S5 (supuesto, de una pregunta del usuario): las tarjetas de débito se registran como cuentas en la fase 2, no como tarjetas de crédito.
+- S6: "Si, hazlo" (2026-12-23), en respuesta a: ¿agrego primero la opción de anular un movimiento ligado a una cuenta, deuda o tarjeta?
 
 ## Contrato de la fase 1 (POST/PUT/DELETE /api/expenses)
 - `ExpenseRequest` gana `cardId` (Long, opcional), `installmentCount` (Integer ≥ 2, opcional, solo con `cardId`) y `debtId` (Long, opcional).
@@ -23,7 +24,8 @@ Diseño completo: docs/plan-evolucion.md (fases 1-4)
 - T1 Fase 1 backend: enlazar gasto a tarjeta/deuda (S1,S3) — delegado (paralelo con T2, superficies disjuntas)
 - T2 Fase 1 app: selectores de tarjeta/cuotas/deuda, invalidaciones, cola offline (S1) — delegado
 - T3 Fase 2 backend: cuentas, libro de cuentas, V10, enlace gasto/ingreso, traspasos (S2,S4,S5) — hecho, en producción (PR #51/#52, ffbccb9)
-- T4 Fase 3 app: Cuentas, selector de cuenta en formularios, traspasos (S2) — inline, rama feat/cuentas-app
+- T4 Fase 3 app: Cuentas, selector de cuenta en formularios, traspasos (S2) — hecho, en producción (PR #53/#54, cfb6845)
+- T4b Anular un movimiento ligado (S6) — inline, rama feat/anular-movimientos
 - T5 Fase 4: reportes, tasa de ahorro, contexto de IA y extractos con el nuevo modelo (S2,S4)
 
 ## Log
@@ -31,6 +33,7 @@ Diseño completo: docs/plan-evolucion.md (fases 1-4)
 - L2 Ruta T1/T2: delegadas porque son dos unidades independientes (backend y app, superficies disjuntas, varios minutos cada una) lanzadas juntas con el contrato de arriba. Riesgo T1: contrato público de /api/expenses (item 3).
 - L3 (2026-12-23) T3: suite backend 1049/0; revisión independiente sin bloqueantes; V10 aplicada en Neon.
 - L4 (2026-12-23) T4: el selector de cuenta arranca en "Sin cuenta", no en la última usada como decía el plan: preseleccionar una movería saldo real sin decisión del usuario y el libro no se deshace. Cola offline SQLite v4→v5 (`account_id`), probada contra un archivo v4 real.
+- L5 (2026-12-23) T4b: `POST /api/expenses/{id}/void` y `POST /api/incomes/{id}/void` (204). Borra el movimiento con un DELETE condicional (de dos anulaciones simultáneas solo una gana; la otra recibe 404) y escribe el asiento inverso con la FECHA del original, para que ambos se compensen en el mismo mes. Cuenta: REVERSAL_IN/REVERSAL_OUT. Deuda: cargo compensatorio. Tarjeta: REVERSAL por el monto más el interés ya facturado de sus cuotas, que pasan a CANCELLED. V11 solo amplía CHECKs. 400 si la tarjeta ya se pagó, si el dinero del ingreso ya se gastó o si la cuenta está archivada. DELETE de un enlazado sigue en 409.
 
 ## Contrato de la fase 2 (cuentas y ahorros, backend)
 - Tablas nuevas (migración V10, aditiva): `accounts` (user_id, name ≤100, type CASH|BANK|DEBIT_CARD|SAVINGS, bank, last_four 4 dígitos, current_balance ≥ 0 con CHECK, target_amount > 0 y target_date solo SAVINGS, archived, createdAt, updatedAt) y `account_movements` (account_id, type DEPOSIT|WITHDRAWAL|TRANSFER_IN|TRANSFER_OUT|ADJUSTMENT_IN|ADJUSTMENT_OUT, amount > 0, date, description, transfer_id uuid nullable que une las dos patas de un traspaso, createdAt). Libro inmutable: sin PUT/DELETE/PATCH (405, con test como en deudas/tarjetas). `expenses.account_movement_id` e `incomes.account_movement_id` (FK ON DELETE SET NULL, índice).
