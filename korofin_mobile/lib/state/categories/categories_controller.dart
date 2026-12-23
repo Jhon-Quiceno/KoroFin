@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/providers.dart';
 import '../../data/repositories/category_repository.dart';
 import '../../models/category.dart';
+import '../budgets/budgets_controller.dart';
 
 final categoryRepositoryProvider = Provider<CategoryRepository>(
   (ref) => CategoryRepository(ref.read(apiClientProvider)),
@@ -51,6 +52,7 @@ class CategoriesController extends AsyncNotifier<List<Category>> {
         for (final Category c in current) if (c.id == id) updated else c,
       ]..sort(_byName),
     );
+    ref.invalidate(budgetsProvider);
   }
 
   Future<void> delete(int id) async {
@@ -59,6 +61,7 @@ class CategoriesController extends AsyncNotifier<List<Category>> {
     state = AsyncValue<List<Category>>.data(
       current.where((Category c) => c.id != id).toList(growable: false),
     );
+    ref.invalidate(budgetsProvider); // el backend borra su presupuesto
   }
 
   static int _byName(Category a, Category b) =>

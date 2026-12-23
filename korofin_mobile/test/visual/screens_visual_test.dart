@@ -20,6 +20,8 @@ import 'package:korofin_mobile/screens/debts_hub/debt_detail_screen.dart';
 import 'package:korofin_mobile/screens/accounts/account_detail_screen.dart';
 import 'package:korofin_mobile/screens/accounts/account_form_sheet.dart';
 import 'package:korofin_mobile/screens/accounts/accounts_screen.dart';
+import 'package:korofin_mobile/screens/budgets/budget_form_sheet.dart';
+import 'package:korofin_mobile/screens/budgets/budgets_screen.dart';
 import 'package:korofin_mobile/screens/debts_hub/credit_card_detail_screen.dart';
 import 'package:korofin_mobile/screens/debts_hub/debts_hub_screen.dart';
 import 'package:korofin_mobile/screens/debts_hub/new_card_sheet.dart';
@@ -110,6 +112,10 @@ final List<_Shot> _shots = <_Shot>[
   const _Shot('assistant', location: '/assistant'),
 
   const _Shot('accounts', location: '/accounts'),
+  const _Shot('budgets', location: '/budgets'),
+  _Shot('sheet-new-budget',
+      location: '/budgets',
+      action: (t, a) => _openSheet(t, BudgetsScreen, (c) => showBudgetForm(c))),
   _Shot('account-detail',
       location: '/debts?tab=0',
       action: (t, a) => _pushOnHub(t, const AccountDetailScreen(accountId: 2))),

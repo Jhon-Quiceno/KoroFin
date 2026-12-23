@@ -204,6 +204,27 @@ Map<String, dynamic> insight() => <String, dynamic>{
 
 // --- Deudas -----------------------------------------------------------------
 
+const List<Map<String, dynamic>> budgets = <Map<String, dynamic>>[
+  {
+    'categoryId': 1,
+    'categoryName': 'Alimentación',
+    'monthlyAmount': 800000,
+    'spent': 690000,
+  },
+  {
+    'categoryId': 2,
+    'categoryName': 'Entretenimiento',
+    'monthlyAmount': 150000,
+    'spent': 182000,
+  },
+  {
+    'categoryId': 3,
+    'categoryName': 'Transporte',
+    'monthlyAmount': 300000,
+    'spent': 60000,
+  },
+];
+
 List<Map<String, dynamic>> accounts() => <Map<String, dynamic>>[
       {
         'id': 1,
