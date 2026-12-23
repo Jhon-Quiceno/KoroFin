@@ -14,6 +14,7 @@ import '../../theme/app_spacing.dart';
 import '../../theme/app_text_styles.dart';
 import '../../theme/app_theme.dart';
 import '../categories/category_picker_sheet.dart';
+import 'expense_link_fields.dart';
 
 /// Resultado del formulario: el tipo final (puede haber cambiado con el toggle
 /// de Quick-Add) y el borrador a persistir.
@@ -26,6 +27,7 @@ Future<MovementFormResult?> showTransactionForm(
   required MovementType type,
   Movement? initial,
   bool allowTypeToggle = false,
+  bool allowLinks = true,
 }) {
   return showModalBottomSheet<MovementFormResult>(
     context: context,
@@ -35,6 +37,7 @@ Future<MovementFormResult?> showTransactionForm(
       type: type,
       initial: initial,
       allowTypeToggle: allowTypeToggle,
+      allowLinks: allowLinks,
     ),
   );
 }
@@ -43,12 +46,17 @@ class _TransactionFormSheet extends ConsumerStatefulWidget {
   const _TransactionFormSheet({
     required this.type,
     required this.allowTypeToggle,
+    required this.allowLinks,
     this.initial,
   });
 
   final MovementType type;
   final Movement? initial;
   final bool allowTypeToggle;
+
+  /// `false` al editar un gasto existente: el enlace con tarjeta/deuda solo se
+  /// define al crearlo.
+  final bool allowLinks;
 
   @override
   ConsumerState<_TransactionFormSheet> createState() =>
@@ -71,6 +79,10 @@ class _TransactionFormSheetState extends ConsumerState<_TransactionFormSheet> {
   late PaymentMethod _paymentMethod =
       widget.initial?.paymentMethod ?? PaymentMethod.cash;
 
+  int? _cardId;
+  int? _debtId;
+  final TextEditingController _installments = TextEditingController();
+
   int? _categoryId;
   String? _categoryName;
   String? _error;
@@ -78,6 +90,12 @@ class _TransactionFormSheetState extends ConsumerState<_TransactionFormSheet> {
   bool _confirming = false;
 
   bool get _isExpense => _type == MovementType.expense;
+
+  /// Gasto ya enlazado a una deuda/tarjeta: el backend no deja cambiar monto,
+  /// fecha ni medio de pago (solo descripción y categoría).
+  bool get _locked => widget.initial?.isLinked ?? false;
+  bool get _isCredit => _paymentMethod == PaymentMethod.creditCard;
+  bool get _showLinks => _isExpense && widget.allowLinks && !_locked;
 
   Future<void> _suggestCategory() async {
     final String description = _description.text.trim();
@@ -123,6 +141,7 @@ class _TransactionFormSheetState extends ConsumerState<_TransactionFormSheet> {
   void dispose() {
     _amount.dispose();
     _description.dispose();
+    _installments.dispose();
     super.dispose();
   }
 
@@ -144,6 +163,20 @@ class _TransactionFormSheetState extends ConsumerState<_TransactionFormSheet> {
     }
   }
 
+  void _changePaymentMethod(PaymentMethod? method) {
+    if (method == null) return;
+    setState(() {
+      _paymentMethod = method;
+      // Crédito y deuda son excluyentes: lo que no aplica se limpia.
+      if (method == PaymentMethod.creditCard) {
+        _debtId = null;
+      } else {
+        _cardId = null;
+        _installments.clear();
+      }
+    });
+  }
+
   Future<void> _pickDate() async {
     final DateTime? picked = await showDatePicker(
       context: context,
@@ -155,19 +188,49 @@ class _TransactionFormSheetState extends ConsumerState<_TransactionFormSheet> {
   }
 
   Future<void> _submit() async {
-    final double? amount = _parsedAmount;
+    final Movement? initial = widget.initial;
+    final double? amount = _locked ? initial!.amount : _parsedAmount;
     if (amount == null) {
       setState(() => _error = 'Ingresá un monto válido mayor a cero.');
       return;
     }
+    int? cardId;
+    int? installmentCount;
+    int? debtId;
+    if (_showLinks) {
+      if (_isCredit) {
+        if (_cardId == null) {
+          setState(() => _error = 'Elegí la tarjeta con la que pagaste.');
+          return;
+        }
+        cardId = _cardId;
+        final String raw = _installments.text.trim();
+        if (raw.isNotEmpty) {
+          final int? parsed = int.tryParse(raw);
+          if (parsed == null || parsed < 2) {
+            setState(() =>
+                _error = 'Las cuotas deben ser un número entero de 2 o más.');
+            return;
+          }
+          installmentCount = parsed;
+        }
+      } else {
+        debtId = _debtId;
+      }
+    }
     final MovementDraft draft = MovementDraft(
       amount: amount,
-      date: _date,
+      date: _locked ? initial!.date : _date,
       description: _description.text.trim().isEmpty
           ? null
           : _description.text.trim(),
       categoryId: _categoryId,
-      paymentMethod: _isExpense ? _paymentMethod : null,
+      paymentMethod: _isExpense
+          ? (_locked ? initial!.paymentMethod : _paymentMethod)
+          : null,
+      cardId: cardId,
+      installmentCount: installmentCount,
+      debtId: debtId,
     );
     // Breve confirmación visual (check animado) antes de cerrar el sheet.
     setState(() => _confirming = true);
@@ -222,6 +285,7 @@ class _TransactionFormSheetState extends ConsumerState<_TransactionFormSheet> {
               Center(
                 child: TextField(
                   controller: _amount,
+                  enabled: !_locked,
                   keyboardType:
               const TextInputType.numberWithOptions(decimal: true),
                   inputFormatters: const [AmountInputFormatter()],
@@ -277,9 +341,10 @@ class _TransactionFormSheetState extends ConsumerState<_TransactionFormSheet> {
               const SizedBox(height: AppSpacing.md),
               InkWell(
                 borderRadius: BorderRadius.circular(AppRadii.md),
-                onTap: _pickDate,
+                onTap: _locked ? null : _pickDate,
                 child: InputDecorator(
-                  decoration: const InputDecoration(labelText: 'Fecha'),
+                  decoration: InputDecoration(
+                      labelText: 'Fecha', enabled: !_locked),
                   child: Row(
                     children: [
                       const Icon(Icons.calendar_today_outlined, size: 16),
@@ -293,8 +358,8 @@ class _TransactionFormSheetState extends ConsumerState<_TransactionFormSheet> {
               if (_isExpense) ...[
                 const SizedBox(height: AppSpacing.md),
                 InputDecorator(
-                  decoration:
-                      const InputDecoration(labelText: 'Método de pago'),
+                  decoration: InputDecoration(
+                      labelText: 'Método de pago', enabled: !_locked),
                   child: DropdownButtonHideUnderline(
                     child: DropdownButton<PaymentMethod>(
                       isDense: true,
@@ -304,11 +369,27 @@ class _TransactionFormSheetState extends ConsumerState<_TransactionFormSheet> {
                         for (final PaymentMethod m in PaymentMethod.values)
                           DropdownMenuItem(value: m, child: Text(m.label)),
                       ],
-                      onChanged: (m) =>
-                          setState(() => _paymentMethod = m ?? _paymentMethod),
+                      onChanged: _locked ? null : _changePaymentMethod,
                     ),
                   ),
                 ),
+                if (_showLinks)
+                  ExpenseLinkFields(
+                    isCredit: _isCredit,
+                    cardId: _cardId,
+                    debtId: _debtId,
+                    installments: _installments,
+                    onCardChanged: (id) => setState(() => _cardId = id),
+                    onDebtChanged: (id) => setState(() => _debtId = id),
+                  ),
+                if (_locked) ...[
+                  const SizedBox(height: AppSpacing.md),
+                  Text(
+                    'Está ligado a una deuda/tarjeta; para corregirlo hazlo '
+                    'desde su detalle',
+                    style: AppTextStyles.bodyMedium(koro.mutedForeground),
+                  ),
+                ],
               ],
               if (_error != null) ...[
                 const SizedBox(height: AppSpacing.md),

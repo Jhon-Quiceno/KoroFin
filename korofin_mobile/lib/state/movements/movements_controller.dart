@@ -9,6 +9,8 @@ import '../../data/repositories/income_repository.dart';
 import '../../models/movement.dart';
 import '../../models/page_response.dart';
 import '../auth/auth_controller.dart';
+import '../cards/cards_controller.dart';
+import '../debts/debts_controller.dart';
 import '../offline_queue/offline_queue_controller.dart';
 import '../offline_queue/offline_queue_repository_provider.dart';
 
@@ -85,6 +87,7 @@ class MovementsController
           : await ref.read(incomeRepositoryProvider).create(draft);
       state =
           AsyncValue<List<Movement>>.data(<Movement>[created, ..._current]);
+      _invalidateLinked(draft);
       return AddOutcome.created;
     } on ApiException catch (error) {
       if (!error.isNetworkError) rethrow;
@@ -115,6 +118,21 @@ class MovementsController
         ref.read(offlineQueueControllerProvider.notifier).refreshPendingCount(),
       );
       return AddOutcome.queued;
+    }
+  }
+
+  /// Un gasto con `cardId`/`debtId` movió el cupo de una tarjeta o el saldo de
+  /// una deuda en el backend: se refrescan sus listas y detalles.
+  void _invalidateLinked(MovementDraft draft) {
+    final int? cardId = draft.cardId;
+    if (cardId != null) {
+      ref.invalidate(cardsProvider);
+      ref.invalidate(cardDetailProvider(cardId));
+    }
+    final int? debtId = draft.debtId;
+    if (debtId != null) {
+      ref.invalidate(debtsProvider);
+      ref.invalidate(debtDetailProvider(debtId));
     }
   }
 
